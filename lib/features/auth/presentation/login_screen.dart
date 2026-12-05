@@ -164,63 +164,90 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ───────── 화면 ─────────
 
+  /// 화면이 짧으면 줄어드는 여백 (UT 피드백: 갤럭시 S26 등에서 회원가입 버튼이 화면 밖으로 밀림)
+  /// 공간이 넉넉하면 피그마 값 그대로, 모자라면 여백끼리 같은 비율로 줄어들어요.
+  /// (flex를 여백 크기로 줘서, 큰 여백일수록 더 많이 줄어요.)
+  static Widget _gap(double height) => Flexible(
+    flex: height.round(),
+    child: SizedBox(height: height),
+  );
+
+  /// 여백을 다 줄여도 이보다 짧으면 줄이지 않고 스크롤해요. (가로 화면 등)
+  static const _minLayoutHeight = 600.0;
+
   @override
   Widget build(BuildContext context) {
+    // 키보드가 올라와도 여백이 출렁이지 않게, 키보드를 뺀 화면 높이를 기준으로 해요.
+    final media = MediaQuery.of(context);
+    final screenHeight =
+        media.size.height - media.padding.top - media.padding.bottom;
+    final layoutHeight = screenHeight < _minLayoutHeight
+        ? _minLayoutHeight
+        : screenHeight;
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Form(
             key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildBackButton(),
-                const SizedBox(height: LoginStyle.backToLogo),
-                _buildHeader(),
-                const SizedBox(height: LoginStyle.introToId),
-                LoginTextField(
-                  controller: _idController,
-                  hintText: '아이디 입력',
-                  icon: Icons.person_outline,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.next,
-                  // 화면설계서 4번: 영문 소문자(a~z), 숫자(0~9)만 입력 가능
-                  // 대문자, 공백, 특수문자는 눌러도 입력되지 않아요.
-                  // TODO: 백엔드 아이디 형식(이메일?) 팀 확인 후 맞추기
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[a-z0-9]')),
-                  ],
-                  validator: _validateId,
-                ),
-                const SizedBox(height: LoginStyle.idToPassword),
-                LoginTextField(
-                  controller: _passwordController,
-                  hintText: '비밀번호 입력',
-                  icon: Icons.lock_outline,
-                  isPassword: true,
-                  textInputAction: TextInputAction.done,
-                  validator: _validatePassword,
-                ),
-                const SizedBox(height: LoginStyle.passwordToFind),
-                _buildOptionsRow(),
-                const SizedBox(height: LoginStyle.findToLogin),
-                PrimaryButton(
-                  text: '로그인',
-                  isLoading: _isLoading,
-                  // null을 넘기면 버튼이 비활성화(회색, 안 눌림)돼요.
-                  onPressed: _canLogin ? _onLoginPressed : null,
-                ),
-                const SizedBox(height: LoginStyle.loginToSns),
-                _buildSocialSection(),
-                const SizedBox(height: LoginStyle.kakaoToSignUp),
-                _buildSignUpRow(),
-                const SizedBox(height: 24),
-              ],
-            ),
+            child: SizedBox(height: layoutHeight, child: _buildContent()),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildContent() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildBackButton(),
+        _gap(LoginStyle.backToLogo),
+        _buildHeader(),
+        _gap(LoginStyle.introToId),
+        LoginTextField(
+          controller: _idController,
+          hintText: '아이디 입력',
+          icon: Icons.person_outline,
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+          // 화면설계서 4번: 영문 소문자(a~z), 숫자(0~9)만 입력 가능
+          // 대문자, 공백, 특수문자는 눌러도 입력되지 않아요.
+          // TODO: 백엔드 아이디 형식(이메일?) 팀 확인 후 맞추기
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[a-z0-9]')),
+          ],
+          validator: _validateId,
+        ),
+        const SizedBox(height: LoginStyle.idToPassword),
+        LoginTextField(
+          controller: _passwordController,
+          hintText: '비밀번호 입력',
+          icon: Icons.lock_outline,
+          isPassword: true,
+          textInputAction: TextInputAction.done,
+          validator: _validatePassword,
+          // 엔터를 누르면 바로 로그인해요.
+          onFieldSubmitted: (_) {
+            if (_canLogin) _onLoginPressed();
+          },
+        ),
+        const SizedBox(height: LoginStyle.passwordToFind),
+        _buildOptionsRow(),
+        _gap(LoginStyle.findToLogin),
+        PrimaryButton(
+          text: '로그인',
+          isLoading: _isLoading,
+          // null을 넘기면 버튼이 비활성화(회색, 안 눌림)돼요.
+          onPressed: _canLogin ? _onLoginPressed : null,
+        ),
+        _gap(LoginStyle.loginToSns),
+        _buildSocialSection(),
+        _gap(LoginStyle.kakaoToSignUp),
+        _buildSignUpRow(),
+        _gap(24),
+      ],
     );
   }
 

@@ -67,6 +67,9 @@ class SignupTextField extends StatefulWidget {
     this.textInputAction,
     this.inputFormatters,
     this.trailing,
+    this.focusNode,
+    this.onSubmitted,
+    this.autofillHints,
   });
 
   final TextEditingController controller;
@@ -77,6 +80,15 @@ class SignupTextField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
   final Widget? trailing;
+  final FocusNode? focusNode;
+
+  /// 키보드의 엔터(다음·완료)를 눌렀을 때 할 일.
+  /// 있으면 기본 동작(다음 칸 자동 이동) 대신 이것만 해요.
+  /// 기본 동작은 눈 아이콘·중복확인 같은 버튼으로도 넘어가서, 칸을 직접 지정해요.
+  final ValueChanged<String>? onSubmitted;
+
+  /// 휴대폰 자동 채우기 힌트 (예: 인증번호 자동 입력)
+  final Iterable<String>? autofillHints;
 
   @override
   State<SignupTextField> createState() => _SignupTextFieldState();
@@ -103,7 +115,12 @@ class _SignupTextFieldState extends State<SignupTextField> {
           Expanded(
             child: TextField(
               controller: widget.controller,
+              focusNode: widget.focusNode,
               enabled: widget.enabled,
+              onSubmitted: widget.onSubmitted,
+              // onSubmitted가 있으면 기본 동작(다음 포커스로 이동)을 끄고 그것만 실행해요.
+              onEditingComplete: widget.onSubmitted == null ? null : () {},
+              autofillHints: widget.autofillHints,
               obscureText: widget.isPassword && _obscure,
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
@@ -257,4 +274,53 @@ class SignupChoiceButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 입력 조건 체크리스트 (UT 피드백: 비밀번호 조건이 바로 안 보임)
+/// 조건마다 ✓ 표시가 붙고, 입력할 때마다 하나씩 초록색으로 바뀌어요.
+/// - 만족: 초록
+/// - 입력했는데 아직 못 맞춤: 빨강 ([showUnmetAsError]가 true일 때)
+/// - 아직 입력 전: 회색
+class SignupChecklist extends StatelessWidget {
+  const SignupChecklist({
+    super.key,
+    required this.items,
+    this.showUnmetAsError = false,
+  });
+
+  /// (조건 이름, 만족했는지)
+  final List<(String, bool)> items;
+  final bool showUnmetAsError;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: SignupStyle.textInset),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          for (final (label, met) in items)
+            Row(
+              key: ValueKey('rule_$label'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.check, size: 14, color: _color(met)),
+                const SizedBox(width: 2),
+                Text(
+                  label,
+                  style: SignupStyle.helper.copyWith(color: _color(met)),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Color _color(bool met) => met
+      ? SignupStyle.success
+      : showUnmetAsError
+      ? SignupStyle.error
+      : SignupStyle.grayText;
 }

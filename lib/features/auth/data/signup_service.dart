@@ -1,6 +1,9 @@
 import 'auth_api_client.dart';
 import 'models/auth_error_code.dart';
+import 'models/login_response.dart';
+import 'models/onboarding_step.dart';
 import 'models/signup_request.dart';
+import 'token_storage.dart';
 
 /// 아이디 중복확인 결과
 enum LoginIdCheck {
@@ -25,18 +28,20 @@ abstract class SignupService {
   /// 인증번호가 맞으면 가입용 토큰(verificationToken)을 돌려줘요.
   Future<String> verifyEmailCode({required String email, required String code});
 
-  /// 회원가입
-  Future<void> signup(SignupRequest request);
+  /// 회원가입. 성공하면 바로 로그인된 상태가 되고, 로그인 응답을 돌려줘요.
+  Future<LoginResponse> signup(SignupRequest request);
 }
 
 /// 실제 서버에 요청하는 회원가입 서비스
 /// 흐름: 인증 코드 발송 → 인증 코드 확인(토큰 받기) → 회원가입(토큰 함께 보내기)
 /// 이메일 인증 API는 백엔드 PR #81 기준이라, 서버에 배포되기 전에는 실패할 수 있어요.
 class ApiSignupService implements SignupService {
-  ApiSignupService({AuthApiClient? client})
-    : _client = client ?? AuthApiClient();
+  ApiSignupService({AuthApiClient? client, TokenStorage? tokenStorage})
+    : _client = client ?? AuthApiClient(),
+      _tokenStorage = tokenStorage ?? TokenStorage();
 
   final AuthApiClient _client;
+  final TokenStorage _tokenStorage;
 
   /// TODO(api): 아이디 중복확인 API가 없어요(백엔드에 요청 예정).
   ///   생기면 여기서 요청하고, 그전까지는 형식만 확인해요.
@@ -70,11 +75,18 @@ class ApiSignupService implements SignupService {
     return token;
   }
 
-  /// 가입에 성공하면 서버가 로그인 토큰도 주지만, 지금은 저장하지 않고
-  /// 로그인 화면에서 직접 로그인해요. (팀 결정)
+  /// 가입에 성공하면 서버가 로그인과 같은 형식으로 토큰을 줘요.
+  /// 그 토큰을 저장해서 바로 로그인 상태가 돼요. (UT 피드백: 가입 후 다시 로그인해야 함)
   @override
-  Future<void> signup(SignupRequest request) =>
-      _client.post('/api/v1/auth/signup', request.toJson());
+  Future<LoginResponse> signup(SignupRequest request) async {
+    final json = await _client.post('/api/v1/auth/signup', request.toJson());
+    final response = LoginResponse.fromJson(json);
+    await _tokenStorage.saveTokens(
+      accessToken: response.accessToken,
+      refreshToken: response.refreshToken,
+    );
+    return response;
+  }
 }
 
 /// 가짜 회원가입 서비스 (테스트·서버 없이 화면 확인용)
@@ -116,8 +128,18 @@ class FakeSignupService implements SignupService {
     return 'fake-verification-token';
   }
 
+  /// 가짜 가입 성공 응답 (실제 서버처럼 가입 직후에는 PROFILE)
+  static const fakeResponse = LoginResponse(
+    accessToken: 'fake-access-token',
+    refreshToken: 'fake-refresh-token',
+    tokenType: 'Bearer',
+    expiresIn: 1800,
+    onboardingRequired: true,
+    onboardingStep: OnboardingStep.profile,
+  );
+
   @override
-  Future<void> signup(SignupRequest request) async {
+  Future<LoginResponse> signup(SignupRequest request) async {
     await Future<void>.delayed(delay);
     if (takenLoginIds.contains(request.account.loginId)) {
       throw const AuthException(
@@ -125,5 +147,6 @@ class FakeSignupService implements SignupService {
         '이미 사용 중인 아이디예요.',
       );
     }
+    return fakeResponse;
   }
 }

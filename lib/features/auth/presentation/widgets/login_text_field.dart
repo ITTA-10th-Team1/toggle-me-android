@@ -20,6 +20,7 @@ class LoginTextField extends StatefulWidget {
     this.keyboardType,
     this.textInputAction,
     this.inputFormatters,
+    this.onFieldSubmitted,
   });
 
   static const height = 53.0;
@@ -35,6 +36,9 @@ class LoginTextField extends StatefulWidget {
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
+
+  /// 키보드의 엔터(완료)를 눌렀을 때 할 일
+  final ValueChanged<String>? onFieldSubmitted;
 
   @override
   State<LoginTextField> createState() => _LoginTextFieldState();
@@ -63,6 +67,7 @@ class _LoginTextFieldState extends State<LoginTextField> {
       keyboardType: widget.keyboardType,
       textInputAction: widget.textInputAction,
       inputFormatters: widget.inputFormatters,
+      onFieldSubmitted: widget.onFieldSubmitted,
       autocorrect: false,
       enableSuggestions: false,
       textAlignVertical: TextAlignVertical.center,

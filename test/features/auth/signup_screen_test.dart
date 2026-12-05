@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
+import 'package:toggle_me/features/auth/data/models/login_response.dart';
 import 'package:toggle_me/features/auth/data/models/signup_request.dart';
 import 'package:toggle_me/features/auth/data/signup_service.dart';
 import 'package:toggle_me/features/auth/presentation/signup_screen.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/primary_button.dart';
+import 'package:toggle_me/features/auth/presentation/widgets/signup_account_step.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/signup_fields.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/signup_style.dart';
 
@@ -19,7 +22,10 @@ class _RecordingService extends FakeSignupService {
   SignupRequest? signedUp;
 
   @override
-  Future<void> signup(SignupRequest request) async => signedUp = request;
+  Future<LoginResponse> signup(SignupRequest request) async {
+    signedUp = request;
+    return FakeSignupService.fakeResponse;
+  }
 }
 
 /// 서버 응답을 정해 둘 수 있는 가짜 서비스 (실제 API처럼 오류를 던져요)
@@ -44,9 +50,10 @@ class _ScriptedService extends FakeSignupService {
   }
 
   @override
-  Future<void> signup(SignupRequest request) async {
+  Future<LoginResponse> signup(SignupRequest request) async {
     signupCalls++;
     if (signupError != null) throw signupError!;
+    return FakeSignupService.fakeResponse;
   }
 }
 
@@ -66,6 +73,10 @@ Future<void> _pumpSignup(WidgetTester tester, SignupService service) async {
       GoRoute(
         path: AppRoutes.login,
         builder: (_, _) => const Scaffold(body: Text('login-target')),
+      ),
+      GoRoute(
+        path: AppRoutes.memberSetup,
+        builder: (_, _) => const Scaffold(body: Text('member-setup-target')),
       ),
     ],
   );
@@ -103,6 +114,17 @@ bool _enabled(WidgetTester tester, String text) {
 
 Color? _helperColor(WidgetTester tester, String text) =>
     tester.widget<Text>(find.text(text)).style?.color;
+
+/// 비밀번호 체크리스트에서 조건 하나의 글자 색
+Color? _ruleColor(WidgetTester tester, String rule) => tester
+    .widget<Text>(
+      find.descendant(
+        of: find.byKey(ValueKey('rule_$rule')),
+        matching: find.text(rule),
+      ),
+    )
+    .style
+    ?.color;
 
 /// 1단계를 채우고 [다음]을 눌러 2단계로 가요.
 Future<void> _goToAccountStep(WidgetTester tester) async {
@@ -330,15 +352,19 @@ void main() {
     testWidgets('비밀번호 규칙과 비밀번호 확인 일치 검사', (tester) async {
       await _pumpSignup(tester, _RecordingService());
       await _goToAccountStep(tester);
-      const helper = '영문, 숫자, 특수문자 포함 8~16자';
 
       await tester.enterText(_field(1), 'abcd1234'); // 특수문자 없음
       await tester.pump();
-      expect(_helperColor(tester, helper), SignupStyle.error);
+      expect(_ruleColor(tester, '영문'), SignupStyle.success);
+      expect(_ruleColor(tester, '숫자'), SignupStyle.success);
+      expect(_ruleColor(tester, '8~16자'), SignupStyle.success);
+      expect(_ruleColor(tester, '특수문자'), SignupStyle.grayText); // 입력 중엔 회색
 
       await tester.enterText(_field(1), 'abcd123!');
       await tester.pump();
-      expect(_helperColor(tester, helper), SignupStyle.grayText);
+      for (final rule in ['영문', '숫자', '특수문자', '8~16자']) {
+        expect(_ruleColor(tester, rule), SignupStyle.success);
+      }
 
       await tester.enterText(_field(2), 'abcd123?');
       await tester.pump();
@@ -391,15 +417,17 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('인증요청'));
       await _waitForService(tester);
-      await tester.enterText(_field(4), FakeSignupService.validCode);
-      await tester.pump();
-      expect(_enabled(tester, '확인'), isTrue);
 
       for (var i = 0; i < 600; i++) {
         await tester.pump(const Duration(seconds: 1));
       }
       expect(find.text('인증 시간이 지났어요. 다시 요청해 주세요.'), findsOneWidget);
+
+      // 시간이 지난 뒤에는 6자리를 넣어도 자동으로 확인하지 않아요.
+      await tester.enterText(_field(4), FakeSignupService.validCode);
+      await _waitForService(tester);
       expect(_enabled(tester, '확인'), isFalse);
+      expect(find.text('이메일 인증이 완료됐어요.'), findsNothing);
     });
 
     testWidgets('모두 마치면 [가입 완료하기] → 가입 요청 → 로그인 화면', (tester) async {
@@ -436,7 +464,8 @@ void main() {
       expect(request.account.password, 'abcd123!');
       expect(request.account.email, 'me@toggle.com');
       expect(request.account.emailVerificationToken, 'fake-verification-token');
-      expect(find.text('login-target'), findsOneWidget);
+      // 가입하면 바로 로그인 상태 → 다시 로그인하지 않고 회원 설정으로 가요.
+      expect(find.text('member-setup-target'), findsOneWidget);
     });
   });
 
@@ -567,6 +596,139 @@ void main() {
       );
       await _waitForService(tester);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('UT 피드백', () {
+    bool hasFocus(WidgetTester tester, int index) =>
+        tester.widget<TextField>(_field(index)).focusNode!.hasFocus;
+
+    testWidgets('엔터를 누르면 다음 칸으로 넘어간다 (눈 아이콘·버튼은 건너뜀)', (tester) async {
+      await _pumpSignup(tester, _RecordingService());
+      await _goToAccountStep(tester);
+
+      await tester.showKeyboard(_field(0));
+      await tester.enterText(_field(0), 'hello1');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(hasFocus(tester, 1), isTrue);
+      expect(find.text('사용할 수 있는 아이디예요.'), findsOneWidget); // 중복확인도 함
+
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+      expect(hasFocus(tester, 2), isTrue);
+
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+      expect(hasFocus(tester, 3), isTrue);
+    });
+
+    testWidgets('이메일에서 엔터 → 인증요청 → 인증번호 칸으로 이동', (tester) async {
+      await _pumpSignup(tester, _RecordingService());
+      await _goToAccountStep(tester);
+
+      await tester.showKeyboard(_field(3));
+      await tester.enterText(_field(3), 'me@toggle.com');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _waitForService(tester);
+      await tester.pump();
+
+      expect(find.text('10:00'), findsOneWidget); // 인증요청 됨
+      expect(hasFocus(tester, 4), isTrue);
+    });
+
+    testWidgets('인증번호 6자리를 다 넣으면 [확인]을 안 눌러도 확인한다', (tester) async {
+      await _pumpSignup(tester, _RecordingService());
+      await _goToAccountStep(tester);
+
+      await tester.enterText(_field(3), 'me@toggle.com');
+      await tester.pump();
+      await tester.tap(find.text('인증요청'));
+      await _waitForService(tester);
+
+      await tester.enterText(_field(4), FakeSignupService.validCode);
+      await _waitForService(tester);
+      expect(find.text('이메일 인증이 완료됐어요.'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('.con처럼 잘못 쓴 이메일은 안내가 뜨고 인증요청이 꺼진다', (tester) async {
+      await _pumpSignup(tester, _RecordingService());
+      await _goToAccountStep(tester);
+
+      await tester.enterText(_field(3), 'me@gmail.con');
+      await tester.pump();
+      expect(find.text('알맞은 이메일 형식이 아니에요.'), findsOneWidget);
+      expect(_enabled(tester, '인증요청'), isFalse);
+
+      await tester.enterText(_field(3), 'me@gmail.com');
+      await tester.pump();
+      expect(find.text('알맞은 이메일 형식이 아니에요.'), findsNothing);
+      expect(_enabled(tester, '인증요청'), isTrue);
+    });
+
+    testWidgets('입력 중(me@)에는 형식 안내를 띄우지 않는다', (tester) async {
+      await _pumpSignup(tester, _RecordingService());
+      await _goToAccountStep(tester);
+
+      await tester.enterText(_field(3), 'me@');
+      await tester.pump();
+      expect(find.text('알맞은 이메일 형식이 아니에요.'), findsNothing);
+    });
+
+    testWidgets('[붙여넣기]: 복사한 메일 문장에서 6자리를 찾아 넣고 바로 확인한다', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData'
+            ? {
+                'text':
+                    '[Toggle me] 인증번호는 ${FakeSignupService.validCode} 입니다. 10분 안에 입력해 주세요.',
+              }
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await _pumpSignup(tester, _RecordingService());
+      await _goToAccountStep(tester);
+      expect(find.text('붙여넣기'), findsNothing); // 인증요청 전에는 없음
+
+      await tester.enterText(_field(3), 'me@toggle.com');
+      await tester.pump();
+      await tester.tap(find.text('인증요청'));
+      await _waitForService(tester);
+
+      await tester.tap(find.text('붙여넣기'));
+      await _waitForService(tester);
+      expect(find.text(FakeSignupService.validCode), findsOneWidget);
+      expect(find.text('이메일 인증이 완료됐어요.'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('인증번호 칸 입력 규칙', () {
+    final formatter = VerificationCodeFormatter();
+    String paste(String old, String pasted) => formatter
+        .formatEditUpdate(
+          TextEditingValue(text: old),
+          TextEditingValue(text: old + pasted),
+        )
+        .text;
+
+    test('메일 문장을 통째로 붙여넣어도 6자리만 남는다', () {
+      expect(paste('', '인증번호 [482913] 10분 안에 입력'), '482913');
+      expect(paste('', '2026년 12월 인증번호 482913'), '482913');
+      expect(paste('', '482 913'), '482913');
+      expect(paste('', ' 482913 '), '482913');
+    });
+
+    test('한 글자씩 칠 때는 숫자만, 6자리까지', () {
+      expect(paste('12', '3'), '123');
+      expect(paste('12', 'a'), '12');
+      expect(paste('123456', '7'), '123456');
     });
   });
 }

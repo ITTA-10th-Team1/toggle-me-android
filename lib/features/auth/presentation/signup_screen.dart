@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
+import '../data/models/onboarding_step.dart';
 import '../data/models/signup_request.dart';
 import '../data/signup_service.dart';
 import 'widgets/signup_account_step.dart';
@@ -48,14 +49,19 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _signup(SignupAccount account) async {
-    await _service.signup(SignupRequest(profile: _profile!, account: account));
+    final response = await _service.signup(
+      SignupRequest(profile: _profile!, account: account),
+    );
     if (!mounted) return;
-    // TODO(router): 가입 후 흐름은 팀 확인 후 연결
-    //   1. 비회원 데이터가 있으면 회원 전환 팝업 (비회원 정책 10번)
-    //   2. 사용자 상태별 이동 (프로필 미설정 / 방 미생성 / 방 생성 완료)
-    //   지금은 로그인 화면으로 돌아가서 직접 로그인해요.
-    showAppNotice(context, '회원가입이 완료됐어요. 로그인해 주세요.');
-    context.go(AppRoutes.login);
+    // 가입하면 바로 로그인된 상태예요. (UT 피드백: 가입 후 다시 로그인해야 함)
+    // 이동은 로그인 성공 때와 같아요: 다 끝난 계정 → 마이홈, 아니면 → 회원 설정
+    // TODO(router): 비회원 데이터가 있으면 회원 전환 팝업 먼저 (비회원 정책 10번)
+    showAppNotice(context, '회원가입이 완료됐어요.');
+    context.go(
+      response.onboardingStep == OnboardingStep.done
+          ? AppRoutes.room
+          : AppRoutes.memberSetup,
+    );
   }
 
   @override

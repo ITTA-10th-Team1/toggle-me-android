@@ -163,4 +163,32 @@ void main() {
       expect(label.text.style!.color, Colors.white);
     });
   });
+
+  group('UT 피드백', () {
+    testWidgets('작은 화면(360x740)에서도 회원가입 버튼이 스크롤 없이 보인다', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+
+      expect(tester.takeException(), isNull); // 넘침 오류 없음
+      final signUp = tester.getRect(find.widgetWithText(TextButton, '회원가입'));
+      expect(signUp.bottom, lessThanOrEqualTo(740));
+    });
+
+    testWidgets('키보드가 올라와도 넘침 오류 없이 스크롤된다', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+
+      expect(tester.takeException(), isNull);
+      // 키보드(300)에 가려진 회원가입 버튼까지 스크롤해서 볼 수 있어요.
+      final signUp = find.widgetWithText(TextButton, '회원가입');
+      await tester.ensureVisible(signUp);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(signUp).bottom, lessThanOrEqualTo(740 - 300));
+    });
+  });
 }

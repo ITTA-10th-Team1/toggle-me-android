@@ -7,6 +7,25 @@ import 'package:toggle_me/features/auth/data/auth_api_client.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
 import 'package:toggle_me/features/auth/data/models/signup_request.dart';
 import 'package:toggle_me/features/auth/data/signup_service.dart';
+import 'package:toggle_me/features/auth/data/token_storage.dart';
+import 'package:toggle_me/features/auth/data/models/onboarding_step.dart';
+
+/// 기기 저장소 대신 메모리에 저장하는 가짜
+class _FakeTokenStorage extends TokenStorage {
+  String? accessToken;
+  String? refreshToken;
+
+  @override
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    this.accessToken = accessToken;
+    this.refreshToken = refreshToken;
+  }
+}
+
+final _tokens = _FakeTokenStorage();
 
 /// 실제 서버 대신 정해진 응답을 돌려주고, 보낸 요청을 기록하는 가짜 통신 장치
 class _RecordingAdapter implements HttpClientAdapter {
@@ -49,7 +68,13 @@ class _RecordingAdapter implements HttpClientAdapter {
   );
   final dio = Dio(BaseOptions(baseUrl: 'https://test.example'))
     ..httpClientAdapter = adapter;
-  return (ApiSignupService(client: AuthApiClient(dio: dio)), adapter);
+  return (
+    ApiSignupService(
+      client: AuthApiClient(dio: dio),
+      tokenStorage: _tokens,
+    ),
+    adapter,
+  );
 }
 
 final _request = SignupRequest(
@@ -139,8 +164,12 @@ void main() {
       'onboardingStep': 'PROFILE',
     });
 
-    await service.signup(_request);
+    final response = await service.signup(_request);
 
+    // 가입하면 받은 토큰을 저장해서 바로 로그인 상태가 돼요.
+    expect(response.onboardingStep, OnboardingStep.profile);
+    expect(_tokens.accessToken, 'a');
+    expect(_tokens.refreshToken, 'r');
     expect(adapter.path, '/api/v1/auth/signup');
     expect(adapter.sentBody, {
       'loginId': 'toggle01',
