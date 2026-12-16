@@ -225,6 +225,15 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   }
 
   Future<void> _showReportSheet() async {
+    final uploadState = ref.read(itemUploadProvider);
+
+    if (uploadState.analysisId == null ||
+        uploadState.analysisStatus != 'COMPLETED' ||
+        uploadState.isReporting ||
+        uploadState.hasReported) {
+      return;
+    }
+
     final result = await showModalBottomSheet<ItemReportSelection>(
       context: context,
       isScrollControlled: true,
@@ -234,11 +243,19 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
     if (!mounted || result == null) return;
 
-    // 아직 신고 API가 없으므로 실제 신고 전송은 하지 않아요.
-    debugPrint('신고 대상: ${result.targets}');
-    debugPrint('신고 이유: ${result.reason}');
+    final success = await ref
+        .read(itemUploadProvider.notifier)
+        .reportAnalysis(targets: result.targets, reason: result.reason);
 
-    _showMessage('신고 기능은 준비 중이에요.');
+    if (!mounted) return;
+
+    if (success) {
+      _showMessage('신고가 접수되었습니다.');
+    } else {
+      final message =
+          ref.read(itemUploadProvider).errorMessage ?? '신고에 실패했어요. 다시 시도해 주세요.';
+      _showMessage(message);
+    }
   }
 
   @override
@@ -623,34 +640,40 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         Row(
           children: [
             Expanded(child: _sectionTitle('AI가 추천하는 태그')),
-            GestureDetector(
-              onTap: _showReportSheet,
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Row(
-                  children: [
-                    SvgPicture.asset(
-                      'assets/images/img_upload_flag.svg',
-                      width: 16,
-                      height: 16,
-                      fit: BoxFit.contain,
-                    ),
-                    const SizedBox(width: 4),
-                    const Text(
-                      '신고',
-                      style: TextStyle(
-                        fontFamily: 'Pretendard',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.textSecondary,
-                        decoration: TextDecoration.underline,
+            if (state.analysisId != null &&
+                state.analysisStatus == 'COMPLETED' &&
+                !state.hasReported)
+              GestureDetector(
+                onTap: state.isReporting ? null : _showReportSheet,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      SvgPicture.asset(
+                        'assets/images/img_upload_flag.svg',
+                        width: 16,
+                        height: 16,
+                        fit: BoxFit.contain,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      const Text(
+                        '신고',
+                        style: TextStyle(
+                          fontFamily: 'Pretendard',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textSecondary,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 8),

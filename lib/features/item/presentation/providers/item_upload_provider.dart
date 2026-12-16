@@ -62,6 +62,10 @@ class ItemUploadState {
     this.selectedImage,
     this.selectedImageBytes,
     this.imageKey,
+    this.analysisId,
+    this.analysisStatus,
+    this.isReporting = false,
+    this.hasReported = false,
     this.isUploading = false,
     this.isGeneratingTags = false,
     this.isSubmitting = false,
@@ -74,6 +78,10 @@ class ItemUploadState {
   final XFile? selectedImage;
   final Uint8List? selectedImageBytes;
   final String? imageKey;
+  final String? analysisId;
+  final String? analysisStatus;
+  final bool isReporting;
+  final bool hasReported;
   final bool isUploading;
   final bool isGeneratingTags;
   final bool isSubmitting;
@@ -86,6 +94,10 @@ class ItemUploadState {
     XFile? selectedImage,
     Uint8List? selectedImageBytes,
     String? imageKey,
+    String? analysisId,
+    String? analysisStatus,
+    bool? isReporting,
+    bool? hasReported,
     bool? isUploading,
     bool? isGeneratingTags,
     bool? isSubmitting,
@@ -103,6 +115,10 @@ class ItemUploadState {
           ? null
           : selectedImageBytes ?? this.selectedImageBytes,
       imageKey: clearImageKey ? null : imageKey ?? this.imageKey,
+      analysisId: analysisId ?? this.analysisId,
+      analysisStatus: analysisStatus ?? this.analysisStatus,
+      isReporting: isReporting ?? this.isReporting,
+      hasReported: hasReported ?? this.hasReported,
       isUploading: isUploading ?? this.isUploading,
       isGeneratingTags: isGeneratingTags ?? this.isGeneratingTags,
       isSubmitting: isSubmitting ?? this.isSubmitting,
@@ -176,6 +192,8 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
       if (!ref.mounted || operationId != _operationId) return;
 
       state = state.copyWith(
+        analysisId: analysisId,
+        analysisStatus: analysisResult.status,
         isGeneratingTags: false,
         recommendedTags: analysisResult.tags,
         recommendedSearchQueries: analysisResult.searchQueries,
@@ -217,6 +235,46 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     }
 
     state = state.copyWith(selectedTags: selected);
+  }
+
+  /// AI 분석 결과 신고
+  Future<bool> reportAnalysis({
+    required List<String> targets,
+    required String reason,
+  }) async {
+    final analysisId = state.analysisId;
+
+    if (analysisId == null ||
+        state.analysisStatus != 'COMPLETED' ||
+        state.isReporting ||
+        state.hasReported) {
+      return false;
+    }
+
+    state = state.copyWith(isReporting: true, clearError: true);
+
+    try {
+      await _repository.reportAnalysis(
+        analysisId: analysisId,
+        targets: targets,
+        reason: reason,
+      );
+
+      if (!ref.mounted) return false;
+
+      state = state.copyWith(isReporting: false, hasReported: true);
+
+      return true;
+    } catch (e) {
+      if (!ref.mounted) return false;
+
+      state = state.copyWith(
+        isReporting: false,
+        errorMessage: requestErrorMessage(e),
+      );
+
+      return false;
+    }
   }
 
   /// 공통 아이템 등록

@@ -72,6 +72,18 @@ class ItemRepository {
     return const ImageAnalysisStatus(status: 'FAILED');
   }
 
+  /// AI 분석 결과 신고
+  Future<void> reportAnalysis({
+    required String analysisId,
+    required List<String> targets,
+    required String reason,
+  }) async {
+    await _apiClient.dio.post(
+      '/api/v1/images/analysis/$analysisId/reports',
+      data: {'targets': targets, 'reason': reason},
+    );
+  }
+
   /// 공통 아이템 등록
   Future<int> registerItem({
     required String imageKey,
