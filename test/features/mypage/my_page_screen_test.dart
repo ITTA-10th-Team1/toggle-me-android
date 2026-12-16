@@ -255,6 +255,49 @@ void main() {
       expect(find.text('총 3개'), findsOneWidget);
     });
 
+    testWidgets('비회원이 주소로 바로 들어오면 로그인 안내를 보여준다', (tester) async {
+      final service = _FakeMyPageService(_data())
+        ..error = const MyPageLoginRequiredException();
+      final router = GoRouter(
+        initialLocation: AppRoutes.mypageHashtags,
+        routes: [
+          GoRoute(
+            path: AppRoutes.mypageHashtags,
+            builder: (context, state) => HashtagCloudScreen(service: service),
+          ),
+          GoRoute(
+            path: AppRoutes.login,
+            builder: (context, state) => const Scaffold(body: Text('LOGIN')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      expect(find.text('로그인하면 해시태그를 볼 수 있어요.'), findsOneWidget);
+      expect(find.text('다시 시도'), findsNothing);
+
+      await tester.tap(find.text('로그인하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('LOGIN'), findsOneWidget);
+    });
+
+    testWidgets('불러오기에 실패하면 다시 시도할 수 있다', (tester) async {
+      final service = _FakeMyPageService(_data(tagCount: 3))
+        ..error = const MyPageException();
+      await openCloud(tester, service: service);
+
+      expect(find.text('정보를 불러오지 못했어요.'), findsOneWidget);
+
+      service.error = null;
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('총 3개'), findsOneWidget);
+    });
+
     testWidgets('태그가 없으면 안내 문구를 보여준다', (tester) async {
       await openCloud(tester, tags: const []);
 

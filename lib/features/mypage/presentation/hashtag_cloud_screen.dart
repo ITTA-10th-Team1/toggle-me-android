@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../data/models/my_page_data.dart';
 import '../data/my_page_service.dart';
 import 'widgets/hashtag_cloud.dart';
+import 'widgets/my_page_message.dart';
 import 'widgets/my_page_style.dart';
 import 'widgets/my_page_top_bar.dart';
 
@@ -26,6 +27,7 @@ class HashtagCloudScreen extends StatefulWidget {
 class _HashtagCloudScreenState extends State<HashtagCloudScreen> {
   late List<TagCount>? _tags = widget.tags;
   late bool _isLoading = widget.tags == null;
+  bool _loginRequired = false; // 비회원이 주소로 바로 들어온 경우
   String? _errorMessage;
 
   @override
@@ -38,11 +40,15 @@ class _HashtagCloudScreenState extends State<HashtagCloudScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _loginRequired = false;
     });
     try {
       final data = await (widget.service ?? ApiMyPageService()).load();
       if (!mounted) return;
       setState(() => _tags = data.tags);
+    } on MyPageLoginRequiredException {
+      if (!mounted) return;
+      setState(() => _loginRequired = true);
     } on MyPageException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -89,28 +95,19 @@ class _HashtagCloudScreenState extends State<HashtagCloudScreen> {
         child: CircularProgressIndicator(color: AppColors.roomAccent),
       );
     }
+    if (_loginRequired) {
+      return MyPageMessage(
+        text: '로그인하면 해시태그를 볼 수 있어요.',
+        buttonText: '로그인하기',
+        onPressed: () => context.go(AppRoutes.login),
+      );
+    }
     final tags = _tags;
     if (tags == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _errorMessage ?? const MyPageException().message,
-              style: MyPageStyle.message,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: _load,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.textPrimary),
-                shape: const StadiumBorder(),
-              ),
-              child: const Text('다시 시도'),
-            ),
-          ],
-        ),
+      return MyPageMessage(
+        text: _errorMessage ?? const MyPageException().message,
+        buttonText: '다시 시도',
+        onPressed: _load,
       );
     }
     if (tags.isEmpty) {

@@ -7,6 +7,7 @@ import '../../../core/widgets/app_notice.dart';
 import '../../guide/presentation/usage_guide_screen.dart';
 import '../data/models/my_page_data.dart';
 import '../data/my_page_service.dart';
+import 'widgets/my_page_message.dart';
 import 'widgets/my_page_style.dart';
 import 'widgets/my_page_top_bar.dart';
 
@@ -127,7 +128,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       );
     }
     if (_loginRequired) {
-      return _Message(
+      return MyPageMessage(
         text: '로그인하면 마이페이지를 볼 수 있어요.',
         buttonText: '로그인하기',
         onPressed: () => context.go(AppRoutes.login),
@@ -135,7 +136,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     }
     final data = _data;
     if (_errorMessage != null || data == null) {
-      return _Message(
+      return MyPageMessage(
         text: _errorMessage ?? const MyPageException().message,
         buttonText: '다시 시도',
         onPressed: _load,
@@ -396,41 +397,6 @@ class _TutorialRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// 안내 문구 + 버튼 하나 (불러오기 실패, 로그인 필요)
-class _Message extends StatelessWidget {
-  const _Message({
-    required this.text,
-    required this.buttonText,
-    required this.onPressed,
-  });
-
-  final String text;
-  final String buttonText;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(text, style: MyPageStyle.message, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          OutlinedButton(
-            onPressed: onPressed,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.textPrimary),
-              shape: const StadiumBorder(),
-            ),
-            child: Text(buttonText),
-          ),
-        ],
       ),
     );
   }
