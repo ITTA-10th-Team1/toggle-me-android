@@ -13,8 +13,8 @@ import 'package:toggle_me/app/theme/app_colors.dart';
 import '../data/item_image_picker.dart';
 import 'providers/item_upload_provider.dart';
 
-import 'package:toggle_me/core/widgets/room_mode_toggle.dart';
 import 'package:toggle_me/core/widgets/app_notice.dart';
+import 'package:toggle_me/core/widgets/app_confirm_dialog.dart';
 
 class ItemUploadScreen extends ConsumerStatefulWidget {
   const ItemUploadScreen({super.key});
@@ -27,7 +27,6 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   final ItemImagePicker _imagePicker = ItemImagePicker();
   final TextEditingController _memoController = TextEditingController();
 
-  bool _isPublic = true;
   int? _selectedCategory;
 
   final List<_CategoryItem> _categories = const [
@@ -48,6 +47,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       code: 'desk',
       imagePath: 'assets/images/img_upload_desk.svg',
     ),
+    _CategoryItem('TV'),
+    _CategoryItem('상자'),
   ];
 
   int? get _selectedFurnitureTypeId {
@@ -142,28 +143,12 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       return;
     }
 
-    final shouldExit = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('기록을 그만할까요?'),
-          content: const Text('작성 중인 내용은 저장되지 않아요.'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('계속 작성'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('나가기'),
-            ),
-          ],
-        );
-      },
+    final shouldExit = await AppConfirmDialog.show(
+      context,
+      title: '기록을 그만할까요?',
+      message: '작성 중인 내용은 저장되지 않아요.',
+      cancelText: '계속 작성',
+      confirmText: '나가기',
     );
 
     if (shouldExit == true && mounted) {
@@ -212,7 +197,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           .submit(
             furnitureTypeId: furnitureTypeId,
             memo: _memoController.text.trim(),
-            visibility: _isPublic ? 'PUBLIC' : 'PRIVATE',
+            visibility: 'PUBLIC',
           );
 
       if (!mounted) return;
@@ -255,20 +240,18 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
               _buildHeader(uploadState),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 20, 16),
+                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildCategorySection(uploadState),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       _buildImageArea(uploadState),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       _buildMemoSection(uploadState),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
                       _buildTagSection(uploadState),
-                      const SizedBox(height: 22),
-                      _buildVisibilitySection(uploadState),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
@@ -283,7 +266,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   Widget _buildHeader(ItemUploadState state) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: Row(
         children: [
           const Expanded(
@@ -443,7 +426,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('카테고리'),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         SizedBox(
           height: 90,
           child: ListView.separated(
@@ -555,56 +538,60 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('메모'),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _memoController,
-          maxLines: 1,
-          maxLength: 200,
-          style: const TextStyle(
-            fontFamily: 'Pretendard',
-            fontSize: 16,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.4,
-            color: Color(0xFF000000),
-          ),
-          decoration: InputDecoration(
-            hintText: '오늘 발견한 취향에 대해 자유롭게 적어보세요',
-            hintStyle: const TextStyle(
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 56,
+          child: TextField(
+            controller: _memoController,
+            maxLines: 1,
+            maxLength: 200,
+            style: const TextStyle(
               fontFamily: 'Pretendard',
               fontSize: 16,
               fontWeight: FontWeight.w400,
               letterSpacing: -0.4,
-              color: Color(0xFF545454),
+              color: Color(0xFF000000),
             ),
-            filled: true,
-            fillColor: AppColors.white,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 15,
-              vertical: 17,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.darkIvory,
-                width: 1,
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: '오늘 발견한 취향에 대해 자유롭게 적어보세요',
+              hintStyle: const TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                letterSpacing: -0.4,
+                color: Color(0xFF545454),
+              ),
+              filled: true,
+              fillColor: AppColors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 15,
+                vertical: 14,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: AppColors.darkIvory,
+                  width: 1,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: AppColors.darkIvory,
+                  width: 1,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: AppColors.darkIvory,
+                  width: 1,
+                ),
               ),
             ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.darkIvory,
-                width: 1,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.darkIvory,
-                width: 1,
-              ),
-            ),
+            enabled: !state.isSubmitting,
           ),
-          enabled: !state.isSubmitting,
         ),
       ],
     );
@@ -615,10 +602,10 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('AI가 추천하는 태그'),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Wrap(
-          spacing: 7,
-          runSpacing: 7,
+          spacing: 8,
+          runSpacing: 8,
           children: state.recommendedTags.isEmpty
               ? List.generate(
                   3,
@@ -680,69 +667,15 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     );
   }
 
-  Widget _buildVisibilitySection(ItemUploadState state) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppColors.darkIvory, width: 1),
-      ),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '취향 공개 여부',
-                  style: TextStyle(
-                    fontFamily: 'Pretendard',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -0.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'On: 친구에게 공개   Off: 나만 보기',
-                  style: TextStyle(
-                    fontFamily: 'Pretendard',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    height: 18 / 14,
-                    letterSpacing: -0.35,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          RoomModeToggle(
-            isOn: _isPublic,
-            onChanged: state.isSubmitting
-                ? null
-                : (value) {
-                    setState(() {
-                      _isPublic = value;
-                    });
-                  },
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildBottomButtons(ItemUploadState state) {
     return Container(
       color: AppColors.background,
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
       child: Row(
         children: [
           Expanded(
             child: SizedBox(
-              height: 48,
+              height: 52,
               child: OutlinedButton(
                 onPressed: state.isSubmitting ? null : _showCancelDialog,
                 style: OutlinedButton.styleFrom(
@@ -766,7 +699,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             flex: 2,
             child: SizedBox(

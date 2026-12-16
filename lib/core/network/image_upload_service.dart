@@ -5,6 +5,8 @@ import 'package:image/image.dart' as img;
 
 import 'api_client.dart';
 
+import 'package:exif_reader/exif_reader.dart';
+
 class ImageUploadResult {
   final String uploadUrl;
   final String imageKey;
@@ -80,6 +82,18 @@ class ImageUploadService {
   Future<String> upload(Uint8List imageBytes) async {
     final convertedBytes = await _convertToJpeg(imageBytes);
 
+    final exif = await readExifFromBytes(convertedBytes);
+
+    final gpsTags = exif.tags.entries
+        .where((entry) => entry.key.toUpperCase().contains('GPS'))
+        .toList();
+
+    print('[GPS TEST] GPS tags found: ${gpsTags.isNotEmpty}');
+
+    for (final tag in gpsTags) {
+      print('[GPS TEST] ${tag.key}: ${tag.value}');
+    }
+
     if (convertedBytes.isEmpty) {
       throw Exception('이미지 파일이 비어 있습니다.');
     }
@@ -127,5 +141,24 @@ class ImageUploadService {
     }
 
     return uploadResult.imageKey;
+  }
+
+  bool _containsExif(Uint8List bytes) {
+    const signature = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
+
+    for (int i = 0; i <= bytes.length - signature.length; i++) {
+      bool found = true;
+
+      for (int j = 0; j < signature.length; j++) {
+        if (bytes[i + j] != signature[j]) {
+          found = false;
+          break;
+        }
+      }
+
+      if (found) return true;
+    }
+
+    return false;
   }
 }
