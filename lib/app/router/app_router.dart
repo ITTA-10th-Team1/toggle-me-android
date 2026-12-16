@@ -19,6 +19,9 @@ import '../../features/social/presentation/widgets/share_taste_dialog.dart';
 import '../../features/feed/presentation/feed_screen.dart';
 import '../../features/item_detail/presentation/item_detail_screen.dart';
 import '../../features/guide/presentation/usage_guide_screen.dart';
+import '../../features/mypage/data/models/my_page_data.dart';
+import '../../features/mypage/presentation/hashtag_cloud_screen.dart';
+import '../../features/mypage/presentation/my_page_screen.dart';
 import 'app_routes.dart';
 
 final GoRouter appRouter = GoRouter(
@@ -187,10 +190,16 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: AppRoutes.mypage,
-      builder: (context, state) => const DevPlaceholderScreen(
-        title: '마이페이지',
-        description: '마이페이지 기능 준비 중',
-      ),
+      builder: (context, state) => const MyPageScreen(),
+    ),
+
+    GoRoute(
+      path: AppRoutes.mypageHashtags,
+      builder: (context, state) {
+        // 마이페이지에서 이미 불러온 태그를 넘겨받아요. 없으면 화면이 직접 불러와요.
+        final extra = state.extra;
+        return HashtagCloudScreen(tags: extra is List<TagCount> ? extra : null);
+      },
     ),
 
     GoRoute(

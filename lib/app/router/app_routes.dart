@@ -20,5 +20,6 @@ class AppRoutes {
   static const social = '/social';
 
   static const mypage = '/mypage';
+  static const mypageHashtags = '/mypage/hashtags';
   static const notifications = '/notifications';
 }
