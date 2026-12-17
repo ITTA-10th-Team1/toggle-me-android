@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toggle_me/features/onboarding/presentation/member_setup_screen.dart';
@@ -163,6 +164,94 @@ void main() {
       },
     );
 
+    test(
+      'late weather response cannot replace the newer selected region',
+      () async {
+        final started = Completer<void>();
+        final pending = Completer<(int, Object?)>();
+        final api = client(
+          Adapter((request) {
+            if (request.uri.queryParameters['lat'] == seoul.lat.toString()) {
+              started.complete();
+              return pending.future;
+            }
+            return (200, {'condition': 'SNOW'});
+          }),
+          MemoryTokens(),
+        );
+        final weather = RoomWeatherService();
+        Future<RoomWeather?> read(WeatherRegion region) => weather.read(
+          api: api,
+          memberId: 1,
+          region: region,
+          isActive: () => true,
+        );
+        final old = read(seoul);
+        await started.future;
+        expect(await read(busan), RoomWeather.snow);
+        pending.complete((200, {'condition': 'RAIN'}));
+        expect(await old, isNull);
+        expect(await read(busan), RoomWeather.snow);
+      },
+    );
+
+    test(
+      'guest and member secure tokens survive each other clearing',
+      () async {
+        FlutterSecureStorage.setMockInitialValues({});
+        final member = TokenStorage();
+        final guest = TokenStorage.guest();
+        await member.saveTokens(
+          accessToken: 'member',
+          refreshToken: 'member-refresh',
+        );
+        await guest.saveTokens(
+          accessToken: 'guest',
+          refreshToken: 'guest-refresh',
+        );
+        expect(await TokenStorage.guest().getAccessToken(), 'guest');
+        await guest.clearTokens();
+        expect(await member.getAccessToken(), 'member');
+        await guest.saveTokens(
+          accessToken: 'guest-2',
+          refreshToken: 'guest-refresh-2',
+        );
+        await member.clearTokens();
+        expect(await TokenStorage.guest().getRefreshToken(), 'guest-refresh-2');
+      },
+    );
+
+    test(
+      'transient guest refresh errors retain the account and back off',
+      () async {
+        final tokens = MemoryTokens();
+        final adapter = Adapter((request) {
+          if (request.uri.path.endsWith('/refresh')) {
+            return (503, {'code': 'UNAVAILABLE'});
+          }
+          expect(request.uri.path, '/api/v1/weather');
+          return (401, {'code': 'UNAUTHORIZED'});
+        });
+        final guest = GuestSession(
+          dio: client(adapter, tokens).dio,
+          tokens: tokens,
+        );
+        final service = RoomWeatherService();
+        Future<RoomWeather?> read() => service.readGuest(
+          session: guest,
+          region: seoul,
+          isActive: () => true,
+        );
+        expect(await read(), isNull);
+        expect(await read(), isNull);
+        expect(tokens.refresh, 'refresh-old');
+        expect(adapter.requests.map((r) => r.uri.path), [
+          '/api/v1/weather',
+          '/api/v1/auth/token/refresh',
+        ]);
+      },
+    );
+
     test('invalid refresh recreates guest and 429 backs off', () async {
       final tokens = MemoryTokens();
       var time = DateTime.utc(2026, 12, 17);
@@ -191,7 +280,7 @@ void main() {
         tokens: tokens,
         now: () => time,
       );
-      final service = RoomWeatherService();
+      final service = RoomWeatherService(now: () => time);
       Future<RoomWeather?> read() => service.readGuest(
         session: session,
         region: seoul,
@@ -406,6 +495,15 @@ void main() {
         'rotationQuaternion': {'x': 0, 'y': 0, 'z': 0, 'w': 1},
       };
       var reject = false;
+      var showTv = false;
+      final tv = {
+        ...row,
+        'furnitureTypeId': 52,
+        'objectNodeName': 'tv',
+        'furnitureTypeCode': 'tv',
+        'variantId': 252,
+        'hidden': true,
+      };
       final adapter = Adapter((request) {
         switch (request.path) {
           case '/api/v1/rooms':
@@ -425,24 +523,34 @@ void main() {
           case '/api/v1/rooms/83/tags':
             return (200, []);
           case '/api/v1/rooms/83/floors/51/furniture':
-            if (request.method == 'GET') return (200, [row]);
+            if (request.method == 'GET') return (200, [row, if (showTv) tv]);
             expect(request.method, 'PUT');
-            final item =
-                ((request.data as Map)['furniture'] as List).single as Map;
+            final rows = (request.data as Map)['furniture'] as List;
+            final item = rows.first as Map;
+            if (showTv) {
+              expect(rows.last, {
+                'furnitureTypeId': 52,
+                'variantId': 252,
+                'hidden': true,
+              });
+            } else {
+              expect(rows, hasLength(1));
+            }
             expect(item['furnitureTypeId'], 33);
             expect(item['variantId'], 201);
             expect(item.containsKey('scale'), isFalse);
             expect(item['position']['y'], .4);
-            expect(item['rotationQuaternion'], {
-              'x': 0,
-              'y': .70710678,
-              'z': 0,
-              'w': .70710678,
-            });
+            if ((row['rotationQuaternion'] as Map)['y'] == 0) {
+              expect(item['rotationQuaternion']['y'], .70710678);
+            } else {
+              expect(item.containsKey('rotationQuaternion'), isFalse);
+            }
             if (reject) return (400, {'code': 'INVALID_FURNITURE_PLACEMENT'});
             row['hidden'] = item['hidden'] as bool;
             row['position'] = item['position'] as Map;
-            row['rotationQuaternion'] = item['rotationQuaternion'] as Map;
+            if (item.containsKey('rotationQuaternion')) {
+              row['rotationQuaternion'] = item['rotationQuaternion'] as Map;
+            }
             return (200, [row]);
           default:
             throw StateError(request.path);
@@ -480,7 +588,28 @@ void main() {
       expect(saved.furniture.last.hidden, isTrue);
       expect(saved.furniture.last.scene['position']['x'], 1.25);
       reject = false;
+      showTv = true;
+      final prefs = await SharedPreferences.getInstance();
+      const key = 'room.layout.v1.7.83.51';
+      await prefs.setBool(key, false);
+      await expectLater(
+        repo.saveEdits(7, saved, draft, session: session),
+        throwsA(
+          isA<LocalBoxSaveException>().having(
+            (e) => e.serverSaved,
+            'serverSaved',
+            true,
+          ),
+        ),
+      );
+      expect((row['position'] as Map)['x'], .8);
+      final count = adapter.requests.where((r) => r.method == 'PUT').length;
+      await prefs.remove(key);
       await repo.saveEdits(7, saved, draft, session: session);
+      expect(
+        adapter.requests.where((r) => r.method == 'PUT'),
+        hasLength(count),
+      );
       final updated = await load();
       expect(updated.furniture.last.hidden, isFalse);
       final restored = updated.furniture.first;
@@ -488,6 +617,28 @@ void main() {
       expect(restored.hidden, isTrue);
       expect(restored.scene['rotationQuaternion']['y'], .70710678);
       expect(restored.code, 'desk');
+      final unchanged = restored.copyWith(pose: RoomPose.parse(restored.scene));
+      await repo.saveEdits(7, updated, [
+        unchanged,
+        ...updated.furniture.skip(1),
+      ], session: session);
+      await expectLater(
+        repo.saveEdits(7, saved, [
+          saved.furniture.first.copyWith(pose: pose(1)),
+          ...saved.furniture.skip(1),
+        ], session: session),
+        throwsA(
+          isA<MemberApiException>().having(
+            (e) => e.code,
+            'code',
+            'ROOM_EDIT_OUTDATED',
+          ),
+        ),
+      );
+      expect(
+        adapter.requests.where((r) => r.method == 'PUT'),
+        hasLength(count),
+      );
     },
   );
 
@@ -548,57 +699,9 @@ void main() {
             switch (o.path) {
               case '/api/v1/members/me':
                 return (200, {'profileCompleted': true});
-              case '/api/v1/furniture-types':
-                return (
-                  200,
-                  [
-                    {'id': 11, 'code': 'mirror', 'name': '거울'},
-                    {'id': 22, 'code': 'fridge', 'name': '냉장고'},
-                    {'id': 44, 'code': 'vanity', 'name': 'Vanity'},
-                    {'id': 55, 'code': 'tv', 'name': 'TV'},
-                    {'id': 33, 'code': 'desk', 'name': '책상'},
-                  ],
-                );
-              case '/api/v1/furniture-types/11/variants':
-                return (
-                  200,
-                  [
-                    {'id': 101},
-                  ],
-                );
-              case '/api/v1/furniture-types/22/variants':
-                return (
-                  200,
-                  [
-                    {'id': 202},
-                  ],
-                );
-              case '/api/v1/furniture-types/33/variants':
-                return (
-                  200,
-                  [
-                    {'id': 303},
-                  ],
-                );
-              case '/api/v1/furniture-types/44/variants':
-                return (
-                  200,
-                  [
-                    {'id': 404, 'objectNodeName': 'vanity'},
-                  ],
-                );
-              case '/api/v1/furniture-types/55/variants':
-                return (
-                  200,
-                  [
-                    {'id': 505, 'objectNodeName': 'tv'},
-                  ],
-                );
               case '/api/v1/members/onboarding':
                 creates++;
-                expect(o.data, {
-                  'furnitureVariantIds': [101, 202, 404, 505, 303],
-                });
+                expect(o.data, isNull);
                 return save.future;
             }
             return (404, {'code': 'RESOURCE_NOT_FOUND'});
@@ -700,35 +803,13 @@ void main() {
         }
         switch (o.uri.path) {
           case '/api/v1/members/me':
-            return (
-              200,
-              {'profileCompleted': profileSaved, 'nickname': '기존 닉네임'},
-            );
-          case '/api/v1/furniture-types':
-            return (
-              200,
-              [
-                {'id': 11, 'code': 'mirror', 'name': '거울'},
-                {'id': 22, 'code': 'fridge', 'name': '냉장고'},
-              ],
-            );
-          case '/api/v1/furniture-types/11/variants':
-            return (
-              200,
-              [
-                {'id': 101},
-              ],
-            );
-          case '/api/v1/furniture-types/22/variants':
             if (scenario == 'switch-before-profile') {
               tokens.access = 'other-account';
               tokens.refresh = 'other-refresh';
             }
             return (
               200,
-              [
-                {'id': 202},
-              ],
+              {'profileCompleted': profileSaved, 'nickname': '기존 닉네임'},
             );
           case '/api/v1/members/handle-availability':
             checks++;
@@ -1072,17 +1153,15 @@ void main() {
     },
   );
 
-  test('onboarding posts variant IDs without changing visibility', () async {
+  test('onboarding uses the server default without a body', () async {
     final adapter = Adapter((o) {
       expect(o.method, 'POST');
       expect(o.path, '/api/v1/members/onboarding');
-      expect(o.data, {
-        'furnitureVariantIds': [107, 209],
-      });
+      expect(o.data, isNull);
       return (200, {'roomId': 83});
     });
     final repo = RoomRepository(client(adapter, MemoryTokens()));
-    expect(await repo.create([107, 209]), 83);
+    expect(await repo.create(), 83);
   });
 
   test('furniture feed requests its actual type ID, while full feed stays separate', () async {

@@ -274,7 +274,7 @@ void main() {
       final repo = RoomRepository(api);
       final session = await api.captureSession();
       await expectLater(
-        repo.create([1, 2], session: session),
+        repo.create(session: session),
         throwsA(isA<MemberApiException>()),
       );
       expect(adapter.requests.length, 1);

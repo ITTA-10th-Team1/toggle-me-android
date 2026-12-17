@@ -39,11 +39,19 @@ class GuestSession {
   }
 
   Future<void> _ensureAccount() async {
-    final hasSession = await _api.hasSession;
     final pending = _creating;
     if (pending != null) return pending;
-    if (hasSession) return;
+    final work = _restoreOrCreate();
+    _creating = work;
+    try {
+      await work;
+    } finally {
+      _creating = null;
+    }
+  }
 
+  Future<void> _restoreOrCreate() async {
+    if (await _api.hasSession) return;
     final retryAt = _retryAt;
     if (retryAt != null && _now().isBefore(retryAt)) {
       throw const MemberApiException(
@@ -51,13 +59,7 @@ class GuestSession {
         'Guest account creation is temporarily limited.',
       );
     }
-    final create = _create();
-    _creating = create;
-    try {
-      await create;
-    } finally {
-      _creating = null;
-    }
+    await _create();
   }
 
   Future<void> _create() async {

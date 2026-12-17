@@ -83,8 +83,13 @@ function startEditor(scene, nodes, placements) {
   }
   new ResizeObserver(queueBounds).observe(room);
   const up = point.clone().set(0, 1, 0);
+  function fits(hx, hz) {
+    return [hx, hz, limits.l, limits.r, limits.t, limits.b].every(Number.isFinite) &&
+      2 * hx <= limits.r - limits.l && 2 * hz <= limits.b - limits.t;
+  }
   function place(item, x, z) {
     const {node, hx, hz, dx, dz} = item;
+    if (!fits(hx, hz) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
     item.cx = clamp(x, limits.l + hx, limits.r - hx);
     item.cz = clamp(z, limits.t + hz, limits.b - hz);
     node.position.x = item.cx + dx;
@@ -92,8 +97,10 @@ function startEditor(scene, nodes, placements) {
     node.updateMatrixWorld(true);
     scene.queueRender();
     queueBounds();
+    return true;
   }
   function rotate(item) {
+    if (!item.isBox && !fits(item.hz, item.hx)) return;
     item.turn = (item.turn + 1) % 4;
     item.node.quaternion.setFromAxisAngle(up, -item.turn * Math.PI / 2)
       .multiply(item.rotation);
@@ -137,6 +144,7 @@ function startEditor(scene, nodes, placements) {
     const camera = scene.getCamera();
     camera.updateMatrixWorld(true);
     const rect = room.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0) || !fits(item.hx, item.hz)) return;
     const local = item.node.parent.matrixWorld.clone().invert();
     const eye = camera.position.clone().setFromMatrixPosition(camera.matrixWorld)
       .applyMatrix4(local);
@@ -146,19 +154,23 @@ function startEditor(scene, nodes, placements) {
       ray.set(2 * (u - rect.left) / rect.width - 1,
         1 - 2 * (v - rect.top) / rect.height, 0).unproject(camera)
         .applyMatrix4(local).sub(eye);
-      return ray.multiplyScalar((height - eye.y) / ray.y).add(eye);
+      if (!Number.isFinite(ray.y) || Math.abs(ray.y) < 1e-8) return null;
+      const distance = (height - eye.y) / ray.y;
+      if (!Number.isFinite(distance) || distance < 0) return null;
+      ray.multiplyScalar(distance).add(eye);
+      return [ray.x, ray.y, ray.z].every(Number.isFinite) ? ray : null;
     };
     const start = project(x, y);
+    if (!start) return;
     drag = {id, item, project, x, y, ox: item.cx - start.x, oz: item.cz - start.z,
       cx: item.cx, cz: item.cz, moved: false};
   }
   function move(id, x, y) {
     if (!drag || drag.id !== id) return;
     if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 2) return;
-    drag.moved = true;
     const {item, project, ox, oz} = drag;
     const hit = project(x, y);
-    place(item, hit.x + ox, hit.z + oz);
+    if (hit && place(item, hit.x + ox, hit.z + oz)) drag.moved = true;
   }
   function end(id, cancelled = false) {
     if (!drag || drag.id !== id) return false;

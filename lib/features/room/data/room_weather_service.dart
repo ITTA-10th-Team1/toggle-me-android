@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/member_api.dart';
 import '../../auth/data/guest_session.dart';
 import '../domain/room_weather.dart';
@@ -37,7 +39,7 @@ class RoomWeatherService {
     region: region,
     isActive: isActive,
     request: (path, active) => session.request(path, isActive: active),
-    cacheFailure: false,
+    failureInterval: const Duration(minutes: 1),
   );
 
   Future<RoomWeather?> _read({
@@ -45,7 +47,7 @@ class RoomWeatherService {
     required WeatherRegion? region,
     required bool Function() isActive,
     required Future<Object?> Function(String, bool Function()) request,
-    bool cacheFailure = true,
+    Duration failureInterval = _minimumInterval,
   }) async {
     if (!isActive()) return null;
     if (region == null || !isValidWeatherRegion(region)) {
@@ -58,10 +60,12 @@ class RoomWeatherService {
         ? current
         : _account = _AccountWeather(key);
     final pending = account.pending;
-    if (pending != null) return pending;
-    final lastRequest = account.requestedAt;
-    if (lastRequest != null &&
-        _now().difference(lastRequest) < _minimumInterval) {
+    if (pending != null) {
+      final weather = await pending;
+      return identical(_account, account) && isActive() ? weather : null;
+    }
+    final retryAt = account.retryAt;
+    if (retryAt != null && _now().isBefore(retryAt)) {
       return account.weather;
     }
 
@@ -70,11 +74,13 @@ class RoomWeatherService {
       region,
       () => identical(_account, account) && isActive(),
       request,
-      cacheFailure: cacheFailure,
+      failureInterval: failureInterval,
     );
     account.pending = fetch;
     try {
-      return account.weather = await fetch;
+      final weather = await fetch;
+      if (!identical(_account, account) || !isActive()) return null;
+      return account.weather = weather;
     } finally {
       account.pending = null;
     }
@@ -85,7 +91,7 @@ class RoomWeatherService {
     WeatherRegion region,
     bool Function() isActive,
     Future<Object?> Function(String, bool Function()) request, {
-    required bool cacheFailure,
+    required Duration failureInterval,
   }) async {
     try {
       final path = Uri(
@@ -96,10 +102,22 @@ class RoomWeatherService {
         },
       );
       final response = await request(path.toString(), isActive);
-      if (isActive()) account.requestedAt = _now();
-      return RoomWeather.fromResponse(response);
-    } catch (_) {
-      if (cacheFailure && isActive()) account.requestedAt = _now();
+      if (!isActive()) return null;
+      final weather = RoomWeather.fromResponse(response);
+      account.retryAt = _now().add(
+        weather == null ? failureInterval : _minimumInterval,
+      );
+      return weather;
+    } catch (error) {
+      if (isActive()) {
+        account.retryAt = _now().add(failureInterval);
+        if (kDebugMode) {
+          final code = error is MemberApiException
+              ? error.code
+              : error.runtimeType;
+          debugPrint('Room weather lookup failed ($code); retry deferred.');
+        }
+      }
       // Weather lookup failures never block entry to the room.
       return null;
     }
@@ -110,7 +128,7 @@ class _AccountWeather {
   _AccountWeather(this.owner);
 
   final (Object, WeatherRegion) owner;
-  DateTime? requestedAt;
+  DateTime? retryAt;
   Future<RoomWeather?>? pending;
   RoomWeather? weather;
 }

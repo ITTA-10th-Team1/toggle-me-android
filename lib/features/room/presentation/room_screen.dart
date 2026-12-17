@@ -71,8 +71,9 @@ class RoomScreen extends StatefulWidget {
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _RoomScreenState extends State<RoomScreen> {
+class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   RoomWeather? _guestWeather;
+  WeatherRegion? _guestRegion;
   int _weatherRequest = 0;
 
   RoomWeather? get _weather =>
@@ -81,7 +82,23 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.useGuestWeather) _loadGuestWeather();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.useGuestWeather &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _loadGuestWeather();
+    }
   }
 
   @override
@@ -99,11 +116,17 @@ class _RoomScreenState extends State<RoomScreen> {
     bool active() =>
         mounted && widget.useGuestWeather && request == _weatherRequest;
     final region = await const WeatherRegionStore().read(memberId: null);
-    if (!active() || region == null) return;
+    if (!active()) return;
+    if (_guestRegion != region) {
+      _guestRegion = region;
+      if (_guestWeather != null) setState(() => _guestWeather = null);
+    }
+    if (region == null) return;
     final weather = await roomWeatherService.readGuest(
       session: guestSession,
       region: region,
-      isActive: active,
+      isActive: () =>
+          mounted && widget.useGuestWeather && _guestRegion == region,
     );
     if (active() && weather != _guestWeather) {
       setState(() => _guestWeather = weather);

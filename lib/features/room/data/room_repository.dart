@@ -85,81 +85,151 @@ class RoomRepository {
     required MemberApiSession session,
   }) async {
     final before = {for (final item in original.furniture) item.typeId: item};
-    if (draft.any(
-      (item) =>
-          !item.isLocalBox &&
-          (item.hidden != before[item.typeId]?.hidden ||
-              item.localPose != null),
-    )) {
-      await updateFurniture(
-        original.id,
-        draft,
-        floorId: original.floorId,
-        original: before,
-        session: session,
-      );
+    final changes = <int, Map<String, dynamic>>{};
+    RoomFurniture? box;
+    for (final item in draft) {
+      final previous = before[item.typeId];
+      if (previous == null) throw _outdated;
+      final delta = <String, dynamic>{
+        if (previous.hidden != item.hidden) 'hidden': item.hidden,
+      };
+      if (item.localPose != null) {
+        final position = {
+          ...item.localPose!.values['position'] as Map<String, double>,
+          if (!item.isLocalBox)
+            if (previous.scene['position'] case {'y': final num y}) 'y': y,
+        };
+        final rotation = item.localPose!.values['rotationQuaternion'];
+        if (!_same('position', previous.scene['position'], position)) {
+          delta['position'] = position;
+        }
+        if (!_same(
+          'rotationQuaternion',
+          previous.scene['rotationQuaternion'],
+          rotation,
+        )) {
+          delta['rotationQuaternion'] = rotation;
+        }
+      }
+      if (delta.isEmpty) continue;
+      if (item.isLocalBox) {
+        box = item;
+      } else {
+        changes[item.typeId] = delta;
+      }
     }
-    if (draft.any(
-      (item) =>
-          item.isLocalBox &&
-          (item.localPose != before[item.typeId]?.localPose ||
-              item.hidden != before[item.typeId]?.hidden),
-    )) {
-      await session.ensureActive();
-      await RoomLayoutStore(
-        memberId,
+
+    var serverSaved = false;
+    if (changes.isNotEmpty) {
+      // The server requires all active types. Preserve unedited fields from
+      // this read. A server-side revision is still needed for an atomic check.
+      final latest = await _floorFurniture(
         original.id,
         original.floorId,
-      ).save(draft);
+        session: session,
+      );
+      if (!latest
+          .map((item) => item.typeId)
+          .toSet()
+          .containsAll(changes.keys)) {
+        throw _outdated;
+      }
+      final rows = <Map<String, dynamic>>[];
+      for (final item in latest) {
+        final row = _putRow(item);
+        final delta = changes[item.typeId];
+        if (delta != null) {
+          final previous = before[item.typeId]!;
+          for (final entry in delta.entries) {
+            final field = entry.key;
+            final current = item.scene[field];
+            if (_same(field, current, entry.value)) continue;
+            if (!_same(field, current, previous.scene[field]) ||
+                (field != 'hidden' &&
+                    item.scene['variantId'] != previous.scene['variantId'])) {
+              throw _outdated;
+            }
+            row[field] = entry.value;
+            serverSaved = true;
+          }
+        }
+        rows.add(row);
+      }
+      if (serverSaved) {
+        await _putFurniture(original.id, original.floorId, rows, session);
+      }
+    }
+    if (box != null) {
+      try {
+        await session.ensureActive();
+        await RoomLayoutStore(
+          memberId,
+          original.id,
+          original.floorId,
+        ).save([box]);
+      } catch (_) {
+        throw LocalBoxSaveException(serverSaved: serverSaved);
+      }
     }
   }
+
+  static const _outdated = MemberApiException(
+    'ROOM_EDIT_OUTDATED',
+    '다른 곳에서 가구 정보가 바뀌었어요. 방 편집을 다시 열고 시도해 주세요.',
+  );
+
+  static bool _same(String field, Object? a, Object? b) {
+    if (field == 'hidden' || a is! Map || b is! Map) return a == b;
+    final axes = field == 'position'
+        ? const ['x', 'y', 'z']
+        : const ['x', 'y', 'z', 'w'];
+    bool matches(int sign) => axes.every((axis) {
+      final x = a[axis], y = b[axis];
+      return x is num && y is num && (x - sign * y).abs() < 0.00001;
+    });
+    return matches(1) || (field == 'rotationQuaternion' && matches(-1));
+  }
+
+  static Map<String, dynamic> _putRow(RoomFurniture item) => {
+    'furnitureTypeId': item.typeId,
+    'variantId': item.scene['variantId'] as int,
+    'hidden': item.hidden,
+  };
 
   Future<void> updateFurniture(
     int roomId,
     List<RoomFurniture> furniture, {
     int? floorId,
-    Map<int, RoomFurniture> original = const {},
     required MemberApiSession session,
   }) async {
     final floor = floorId ?? await _firstFloorId(roomId, session: session);
-    final path = '/api/v1/rooms/$roomId/floors/$floor/furniture';
-    await _request(
-      'PUT',
-      path,
-      data: {
-        'furniture': [
-          for (final item in furniture)
-            if (!item.isLocalBox)
-              {
-                'furnitureTypeId': item.typeId,
-                'variantId': item.scene['variantId'] as int,
-                'hidden': item.hidden,
-                if (item.localPose case final pose?) ...{
-                  'position': {
-                    ...pose.values['position'] as Map<String, double>,
-                    // The backend requires the original Y. Older GLB
-                    // defaults can render at a slightly different height.
-                    if (original[item.typeId]?.scene['position'] case {
-                      'y': final num y,
-                    })
-                      'y': y,
-                  },
-                  'rotationQuaternion': pose.values['rotationQuaternion'],
-                },
-              },
-        ],
-      },
-      session: session,
-    );
+    await _putFurniture(roomId, floor, [
+      for (final item in furniture)
+        if (!item.isLocalBox) _putRow(item),
+    ], session);
   }
 
-  Future<int> create(List<int> variants, {MemberApiSession? session}) async {
+  Future<void> _putFurniture(
+    int roomId,
+    int floorId,
+    List<Map<String, dynamic>> rows,
+    MemberApiSession session,
+  ) async {
+    final path = '/api/v1/rooms/$roomId/floors/$floorId/furniture';
+    await _request('PUT', path, data: {'furniture': rows}, session: session);
+  }
+
+  Future<int> create({MemberApiSession? session}) async {
     final body = await _request(
       'POST',
       '/api/v1/members/onboarding',
-      data: {'furnitureVariantIds': variants},
       session: session,
     );
     return (body['roomId'] as num).toInt();
   }
+}
+
+class LocalBoxSaveException implements Exception {
+  const LocalBoxSaveException({required this.serverSaved});
+  final bool serverSaved;
 }

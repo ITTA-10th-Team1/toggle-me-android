@@ -29,7 +29,8 @@ class MemberRoomScreen extends StatefulWidget {
   State<MemberRoomScreen> createState() => _MemberRoomScreenState();
 }
 
-class _MemberRoomScreenState extends State<MemberRoomScreen> {
+class _MemberRoomScreenState extends State<MemberRoomScreen>
+    with WidgetsBindingObserver {
   late final repo = widget.repository ?? RoomRepository(memberApi);
   RoomData? room;
   String? error;
@@ -49,6 +50,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _arrival?.cancel();
     super.dispose();
   }
@@ -145,7 +147,21 @@ class _MemberRoomScreenState extends State<MemberRoomScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final account = memberId;
+    if (state == AppLifecycleState.resumed &&
+        account != null &&
+        !leaving &&
+        !loading &&
+        _run == null &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_loadWeather(account, generation));
+    }
   }
 
   Future<void> load({int? recordedFurnitureTypeId, int? recordedBy}) async {
@@ -235,7 +251,10 @@ class _MemberRoomScreenState extends State<MemberRoomScreen> {
       region: region,
       isActive: isActive,
     );
-    if (isActive() && request == generation && weather != _weather) {
+    if (isActive() &&
+        request == generation &&
+        _weatherRegion == region &&
+        weather != _weather) {
       setState(() => _weather = weather);
     }
   }

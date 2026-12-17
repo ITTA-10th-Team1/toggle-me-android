@@ -3,6 +3,7 @@ const roomSaveSparkle = r"""
 function playRoomSaveSparkle(viewer, nodeName, {
   reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches,
 } = {}) {
+  if (typeof viewer.surfaceFromPoint !== 'function') return false;
   const sceneKey = Object.getOwnPropertySymbols(viewer)
     .find(key => key.description === 'scene');
   const scene = viewer[sceneKey];
@@ -15,7 +16,7 @@ function playRoomSaveSparkle(viewer, nodeName, {
   let left = 1, right = -1, bottom = 1, top = -1;
   furniture.traverseVisible(node => {
     if (!node.isMesh) return;
-    node.geometry.computeBoundingBox();
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
     const bounds = node.geometry.boundingBox;
     if (!bounds || bounds.isEmpty()) return;
     const point = bounds.min.clone();
@@ -59,8 +60,8 @@ function playRoomSaveSparkle(viewer, nodeName, {
       (x0 + width) / viewerRect.width, (y0 + height) / viewerRect.height,
     ]));
   }
-  const columns = Math.min(48, Math.ceil(width / 4));
-  const rows = Math.min(64, Math.ceil(height / 4));
+  const columns = Math.min(30, Math.max(3, Math.ceil(width / 4)));
+  const rows = Math.min(40, Math.max(3, Math.ceil(height / 4)));
   const cellWidth = width / columns;
   const cellHeight = height / rows;
   const hits = [];
@@ -92,7 +93,7 @@ function playRoomSaveSparkle(viewer, nodeName, {
       }
     }
   }
-  if (points.length === 0) return false;
+  if (points.length === 0) return true; // Occluded: do not repeat the scan.
 
   document.querySelector('.room-save-sparkle')?.remove();
   const effect = document.createElement('div');

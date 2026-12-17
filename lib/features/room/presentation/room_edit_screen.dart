@@ -7,6 +7,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/network/member_api.dart';
 import '../../guide/presentation/tutorial_coach.dart';
+import '../data/room_repository.dart';
 import '../domain/room_data.dart';
 import 'room_edit_controls.dart';
 import '../domain/room_furniture_catalog.dart';
@@ -105,6 +106,8 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
 
   bool get _busy => _saving || _confirming;
   bool _saving = false;
+  bool _serverSaved = false;
+  bool _reloadOnClose = false;
   bool _confirming = false;
   String? _notice;
   Timer? _noticeTimer;
@@ -206,7 +209,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
       final poses = snapshot['poses'] as Map;
       if (!_visibilityChanged && poses.isEmpty) {
         await _finishGuide();
-        if (mounted) Navigator.of(context).pop(false);
+        if (mounted) Navigator.of(context).pop(_serverSaved || _reloadOnClose);
         return;
       }
       final draft = _draft.map((item) {
@@ -218,7 +221,17 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
       await widget.onSave(List.unmodifiable(draft));
       if (mounted) await _finishGuide();
       if (mounted) Navigator.of(context).pop(true);
+    } on LocalBoxSaveException catch (error) {
+      _serverSaved = _serverSaved || error.serverSaved;
+      if (mounted) {
+        _showNotice(
+          _serverSaved
+              ? '가구는 저장됐지만 상자를 저장하지 못했어요. 다시 저장해 주세요.'
+              : '상자를 기기에 저장하지 못했어요. 다시 저장해 주세요.',
+        );
+      }
     } on MemberApiException catch (error) {
+      if (error.code == 'ROOM_EDIT_OUTDATED') _reloadOnClose = true;
       if (mounted) _showNotice(error.message);
     } catch (_) {
       if (mounted) _showNotice('방 편집을 저장하지 못했어요. 다시 시도해 주세요.');
@@ -245,7 +258,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
     }
     if (!mounted) return;
     if (!changed) {
-      Navigator.of(context).pop(false);
+      Navigator.of(context).pop(_serverSaved || _reloadOnClose);
       return;
     }
     final discard = await showDialog<bool>(
@@ -254,7 +267,9 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
     );
     if (!mounted) return;
     setState(() => _confirming = false);
-    if (discard == true) Navigator.of(context).pop(false);
+    if (discard == true) {
+      Navigator.of(context).pop(_serverSaved || _reloadOnClose);
+    }
   }
 
   @override
