@@ -19,8 +19,13 @@ class ItemRepository {
 
   /// AI 분석 요청
   Future<String> requestAnalysis(String imageKey, int furnitureTypeId) async {
-    final payload = {'imageKey': imageKey, 'furnitureTypeId': furnitureTypeId};
+    return _analyze({'imageKey': imageKey, 'furnitureTypeId': furnitureTypeId});
+  }
 
+  Future<String> suggestFurniture(String imageKey) =>
+      _analyze({'imageKey': imageKey});
+
+  Future<String> _analyze(Map<String, dynamic> payload) async {
     final response = await _apiClient.dio.post(
       '/api/v1/images/analysis',
       data: payload,

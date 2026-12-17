@@ -1,3 +1,4 @@
+import '../../model/item_model.dart';
 import '../../../../core/network/request_error_message.dart';
 
 import 'dart:typed_data';
@@ -122,6 +123,50 @@ final itemUploadProvider =
 
 class ItemUploadNotifier extends Notifier<ItemUploadState> {
   int _operationId = 0;
+  int? savedItemId;
+  List<FurnitureCandidate> _candidates = const [];
+  int? firstAvailable(Iterable<int> available) => _candidates
+      .where((c) => available.contains(c.typeId))
+      .firstOrNull
+      ?.typeId;
+
+  Future<void> selectFurniture(int id, {bool skipAnalysis = false}) async {
+    final key = state.imageKey;
+    if (key == null || state.isSubmitting) return;
+    final op = ++_operationId;
+    final candidate = skipAnalysis
+        ? null
+        : _candidates.where((c) => c.typeId == id).firstOrNull;
+    state = state.copyWith(
+      recommendedTags: candidate?.tags ?? [],
+      recommendedSearchQueries: candidate?.queries ?? [],
+      selectedTags: {},
+      clearError: true,
+      isGeneratingTags: !skipAnalysis && candidate == null,
+    );
+    if (skipAnalysis || candidate != null) return;
+    try {
+      final analysis = await _repository.requestAnalysis(key, id);
+      if (!ref.mounted || op != _operationId) return;
+      final result = await _repository.pollAnalysis(
+        analysis,
+        shouldContinue: () => ref.mounted && op == _operationId,
+      );
+      if (!ref.mounted || op != _operationId) return;
+      state = state.copyWith(
+        isGeneratingTags: false,
+        recommendedTags: result.tags,
+        recommendedSearchQueries: result.searchQueries,
+      );
+    } catch (e) {
+      if (ref.mounted && op == _operationId) {
+        state = state.copyWith(
+          isGeneratingTags: false,
+          errorMessage: requestErrorMessage(e),
+        );
+      }
+    }
+  }
 
   ItemRepository get _repository => ref.read(itemRepositoryProvider);
 
@@ -132,12 +177,18 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
   }
 
   /// 사진 선택 또는 교체
-  Future<void> setImage(XFile image, {required int furnitureTypeId}) async {
+  Future<void> setImage(
+    XFile image, {
+    int? furnitureTypeId,
+    bool skipAnalysis = false,
+  }) async {
     if (state.isSubmitting) return;
 
     _operationId++;
     final operationId = _operationId;
 
+    _candidates = const [];
+    savedItemId = null;
     state = ItemUploadState(selectedImage: image, isUploading: true);
 
     try {
@@ -156,14 +207,15 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
       state = state.copyWith(
         imageKey: imageKey,
         isUploading: false,
-        isGeneratingTags: true,
+        isGeneratingTags: !skipAnalysis,
       );
+      // The image API rejects analysis requests for the box.
+      if (skipAnalysis) return;
 
       // 2. AI 분석 요청
-      final analysisId = await _repository.requestAnalysis(
-        imageKey,
-        furnitureTypeId,
-      );
+      final analysisId = furnitureTypeId == null
+          ? await _repository.suggestFurniture(imageKey)
+          : await _repository.requestAnalysis(imageKey, furnitureTypeId);
 
       if (!ref.mounted || operationId != _operationId) return;
 
@@ -175,6 +227,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
 
       if (!ref.mounted || operationId != _operationId) return;
 
+      if (furnitureTypeId == null) _candidates = analysisResult.candidates;
       state = state.copyWith(
         isGeneratingTags: false,
         recommendedTags: analysisResult.tags,
@@ -248,6 +301,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
         tags: state.selectedTags.toList(),
       );
 
+      savedItemId = itemId;
       // 2. 거울인 경우 AI 검색어를 아이템 ID와 연결해 저장
       if (ref.mounted && state.recommendedSearchQueries.isNotEmpty) {
         try {

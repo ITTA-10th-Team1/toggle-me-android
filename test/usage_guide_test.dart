@@ -30,7 +30,11 @@ Future<void> openGuide(
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
-            onPressed: () => showUsageGuide(context, onComplete: complete),
+            onPressed: () => showUsageGuide(
+              context,
+              onComplete: complete,
+              nickname: nickname,
+            ),
             child: const Text('가이드 열기'),
           ),
         ),
@@ -65,23 +69,23 @@ void main() {
     expect(await progress.hasCompleted(22), isFalse);
   });
 
-  testWidgets('five pages support previous, then finish once', (tester) async {
+  testWidgets('four pages support previous, then finish once', (tester) async {
     var completed = 0;
     await openGuide(tester, complete: () async => completed++);
     expect(find.byTooltip('이전'), findsNothing);
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
-    expect(find.text('가구를 모아 나만의 방을 꾸며보세요'), findsOneWidget);
+    expect(find.text('카테고리별로 취향을 모아보세요'), findsOneWidget);
     await tester.tap(find.byTooltip('이전'));
     await tester.pumpAndSettle();
     expect(find.text('좋아하는 것들로 채우는 나만의 공간'), findsOneWidget);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
     expect(completed, 0);
-    await tester.tap(find.text('내 방으로'));
+    await tester.tap(find.text('이해했어요'));
     await tester.pumpAndSettle();
     expect(completed, 1);
     expect(find.text('가이드 열기'), findsOneWidget);
@@ -107,15 +111,15 @@ void main() {
         if (++attempts == 1) throw Exception('storage unavailable');
       },
     );
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.text('내 방으로'));
+    await tester.tap(find.text('이해했어요'));
     await tester.pumpAndSettle();
     expect(find.byType(UsageGuideScreen), findsOneWidget);
     expect(find.text('완료 정보를 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
-    await tester.tap(find.text('내 방으로'));
+    await tester.tap(find.text('이해했어요'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
     expect(find.byType(UsageGuideScreen), findsNothing);
@@ -133,13 +137,13 @@ void main() {
         return pending.future;
       },
     );
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.text('내 방으로'));
+    await tester.tap(find.text('이해했어요'));
     await tester.pump();
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
     expect(button.onPressed, isNull);
     await tester.binding.handlePopRoute();
     await tester.pump();
@@ -155,12 +159,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await openGuide(tester, textScale: 1.4, nickname: '아주아주긴사용자닉네임테스트');
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 4; i++) {
       expect(tester.takeException(), isNull);
-      final next = find.text(i == 4 ? '내 방으로' : '다음');
+      final next = find.text(i == 3 ? '이해했어요' : '다음');
       await tester.ensureVisible(next);
       await tester.pumpAndSettle();
-      if (i < 4) {
+      if (i < 3) {
         await tester.tap(next);
         await tester.pumpAndSettle();
       }
@@ -183,12 +187,12 @@ void main() {
           matching: find.byType(ClipRRect),
         )
         .first;
-    expect(tester.getSize(card), const Size(344, 590));
-    for (var i = 0; i < 4; i++) {
+    expect(tester.getSize(card), const Size(339, 590));
+    for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
     }
-    expect(find.text('OO님의 화면'), findsOneWidget);
+    expect(find.text('테스터님의 취향'), findsOneWidget);
   });
 
   testWidgets('book icon matches the 46px header controls', (tester) async {
@@ -207,7 +211,7 @@ void main() {
     await openGuide(tester);
     final directory = Directory('build/guide-preview')
       ..createSync(recursive: true);
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 4; i++) {
       expect(tester.takeException(), isNull);
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byType(RepaintBoundary).last,
@@ -219,7 +223,7 @@ void main() {
             .writeAsBytesSync(bytes.buffer.asUint8List());
         image.dispose();
       });
-      if (i < 4) {
+      if (i < 3) {
         await tester.tap(find.text('다음'));
         await tester.pumpAndSettle();
       }

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 
-enum AppButtonVariant { login, guest, primary }
+enum AppButtonVariant { login, guest, primary, secondary }
 
 class AppButton extends StatelessWidget {
   const AppButton({
@@ -17,6 +17,8 @@ class AppButton extends StatelessWidget {
     this.backgroundColor,
     this.textStyle,
     this.disabledBackgroundColor,
+    this.leading,
+    this.horizontalPadding = 20,
   });
 
   final String label;
@@ -28,10 +30,18 @@ class AppButton extends StatelessWidget {
   final Color? backgroundColor;
   final TextStyle? textStyle;
   final Color? disabledBackgroundColor;
+  final Widget? leading;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
     final isLogin = variant == AppButtonVariant.login;
+    final isSecondary = variant == AppButtonVariant.secondary;
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: textStyle ?? AppTextStyles.button,
+    );
 
     return SizedBox(
       width: width,
@@ -45,13 +55,19 @@ class AppButton extends StatelessWidget {
                 AppButtonVariant.login => AppColors.loginButton,
                 AppButtonVariant.guest => AppColors.guestButton,
                 AppButtonVariant.primary => AppColors.primary,
+                AppButtonVariant.secondary => AppColors.buttonSecondary,
               },
-          foregroundColor: isLogin ? AppColors.white : AppColors.textPrimary,
+          foregroundColor: isLogin
+              ? AppColors.white
+              : isSecondary
+              ? AppColors.textSecondary
+              : AppColors.textPrimary,
           disabledBackgroundColor:
               disabledBackgroundColor ?? AppColors.disabled,
           elevation: 0,
           shadowColor: Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          side: isSecondary ? const BorderSide(color: AppColors.border) : null,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(62),
           ),
@@ -65,10 +81,15 @@ class AppButton extends StatelessWidget {
                   color: isLogin ? AppColors.white : AppColors.textPrimary,
                 ),
               )
-            : Text(
-                label,
-                textAlign: TextAlign.center,
-                style: textStyle ?? AppTextStyles.button,
+            : leading == null
+            ? text
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  leading!,
+                  const SizedBox(width: 2),
+                  Flexible(child: text),
+                ],
               ),
       ),
     );

@@ -1,3 +1,5 @@
+import '../../features/guide/presentation/tutorial_run.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,14 +13,17 @@ import '../../features/onboarding/presentation/guest_intro_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/onboarding/presentation/member_setup_screen.dart';
 import '../../features/room/presentation/room_screen.dart';
+import '../../features/room/presentation/room_mood_hashtags.dart';
 import '../../features/room/presentation/room_presentation_config.dart';
 import '../../features/room/presentation/member_room_screen.dart';
-import '../../features/room/domain/room_visibility.dart';
 import '../../features/social/presentation/friend_list_screen.dart';
 import '../../features/social/presentation/widgets/share_taste_dialog.dart';
 import '../../features/feed/presentation/feed_screen.dart';
 import '../../features/item_detail/presentation/item_detail_screen.dart';
 import '../../features/guide/presentation/usage_guide_screen.dart';
+import '../../features/mypage/data/models/my_page_data.dart';
+import '../../features/mypage/presentation/hashtag_cloud_screen.dart';
+import '../../features/mypage/presentation/my_page_screen.dart';
 import 'app_routes.dart';
 
 final GoRouter appRouter = GoRouter(
@@ -69,17 +74,15 @@ final GoRouter appRouter = GoRouter(
           return const MemberRoomScreen();
         }
 
+        final moodHashtags = demo
+            ? RoomPresentationConfig.moodHashtags
+            : const <RoomMoodHashtag>[];
+        void openRecording() =>
+            context.push(guest ? AppRoutes.login : AppRoutes.itemCreate);
+
         return RoomScreen(
-          initialVisibility: guest
-              ? RoomVisibility.socialOff
-              : RoomVisibility.socialOn,
-          onVisibilityChanged: guest
-              ? (_) async {
-                  showAppNotice(context, '방을 공개하려면 로그인해 주세요.');
-                  return RoomVisibility.socialOff;
-                }
-              : null,
-          moodHashtags: demo ? RoomPresentationConfig.moodHashtags : const [],
+          useGuestWeather: guest,
+          moodHashtags: moodHashtags,
           onFurnitureTap: (category) {
             if (guest) {
               context.push(AppRoutes.login);
@@ -106,18 +109,11 @@ final GoRouter appRouter = GoRouter(
           onProfile: () => context.push(AppRoutes.mypage),
           onLogout: () => context.go(AppRoutes.login),
           onGuide: () => showUsageGuide(context),
-          onRecord: () =>
-              context.push(guest ? AppRoutes.login : AppRoutes.itemCreate),
-          onGuestbook: () => context.push(AppRoutes.guestbook),
-          onShop: () => context.push(AppRoutes.shop),
-          onMood: () => context.push(AppRoutes.calendar),
+          onRecord: openRecording,
           onShare: () => showShareTasteDialog(
             context,
-            tags: demo
-                ? RoomPresentationConfig.moodHashtags
-                      .map((tag) => tag.text)
-                      .toList()
-                : const [],
+            tags: moodHashtags.map((tag) => tag.text).toList(),
+            onRecord: openRecording,
           ),
           onCategory: (category) {
             showAppNotice(context, '$category 기능은 준비 중입니다.');
@@ -133,13 +129,23 @@ final GoRouter appRouter = GoRouter(
           state.uri.queryParameters['furnitureTypeId'] ?? '',
         );
         if (id == null || id <= 0) return _invalidLink(context);
-        return FeedScreen(key: ValueKey(id), furnitureTypeId: id);
+        return FeedScreen(
+          tutorial: state.extra is TutorialRun
+              ? state.extra as TutorialRun
+              : null,
+          key: ValueKey(id),
+          furnitureTypeId: id,
+        );
       },
     ),
 
     GoRoute(
       path: AppRoutes.itemCreate,
-      builder: (context, state) => const ItemUploadScreen(),
+      builder: (context, state) => ItemUploadScreen(
+        tutorial: state.extra is TutorialRun
+            ? state.extra as TutorialRun
+            : null,
+      ),
     ),
 
     GoRoute(
@@ -147,7 +153,13 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) {
         final itemId = int.tryParse(state.pathParameters['itemId'] ?? '');
         if (itemId == null || itemId <= 0) return _invalidLink(context);
-        return ItemDetailScreen(key: ValueKey(itemId), itemId: itemId);
+        return ItemDetailScreen(
+          tutorial: state.extra is TutorialRun
+              ? state.extra as TutorialRun
+              : null,
+          key: ValueKey(itemId),
+          itemId: itemId,
+        );
       },
     ),
 
@@ -187,10 +199,16 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: AppRoutes.mypage,
-      builder: (context, state) => const DevPlaceholderScreen(
-        title: '마이페이지',
-        description: '마이페이지 기능 준비 중',
-      ),
+      builder: (context, state) => const MyPageScreen(),
+    ),
+
+    GoRoute(
+      path: AppRoutes.mypageHashtags,
+      builder: (context, state) {
+        // 마이페이지에서 이미 불러온 태그를 넘겨받아요. 없으면 화면이 직접 불러와요.
+        final extra = state.extra;
+        return HashtagCloudScreen(tags: extra is List<TagCount> ? extra : null);
+      },
     ),
 
     GoRoute(

@@ -1,15 +1,17 @@
-import '../../../core/widgets/room_navigation.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../../core/widgets/room_navigation.dart';
+import '../../guide/presentation/tutorial_coach.dart';
+import '../../guide/presentation/tutorial_run.dart';
 import 'providers/feed_provider.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
-  const FeedScreen({super.key, required this.furnitureTypeId});
+  const FeedScreen({super.key, required this.furnitureTypeId, this.tutorial});
+  final TutorialRun? tutorial;
 
   final int furnitureTypeId;
 
@@ -18,12 +20,19 @@ class FeedScreen extends ConsumerStatefulWidget {
 }
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
+  final _card = GlobalKey();
+  void _skip() {
+    widget.tutorial!.skipped = true;
+    popOrGoRoom(context);
+  }
+
   final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
 
+    if (widget.tutorial?.photo != null) return;
     _scrollController.addListener(_onScroll);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -147,51 +156,140 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Widget build(BuildContext context) {
     final feedState = ref.watch(feedProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // 상단 헤더
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: SizedBox(
-                height: 48,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Center(
-                      child: Text(
-                        '취향 모아보기',
-                        style: TextStyle(
-                          fontFamily: 'Pretendard',
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          height: 26 / 20,
-                          letterSpacing: -0.5,
-                          color: AppColors.textPrimary,
+    final run = widget.tutorial;
+    final coach = run?.itemId == null
+        ? null
+        : CoachStep(
+            9,
+            _card,
+            '${run!.furnitureName}에 기록한 취향들이 여기 모여요.\n눌러서 열어볼까요?',
+          );
+    return TutorialCoach(
+      step: coach,
+      onExit: _skip,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              // 상단 헤더
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  height: 48,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Center(
+                        child: Text(
+                          run?.furnitureName ?? '취향 모아보기',
+                          style: TextStyle(
+                            fontFamily: 'Pretendard',
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                            height: 26 / 20,
+                            letterSpacing: -0.5,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
-                    ),
 
-                    // 뒤로가기 버튼
-                    Positioned(
-                      left: 16,
-                      child: GestureDetector(
-                        onTap: () => popOrGoRoom(context),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(
-                            color: AppColors.darkIvory,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: SvgPicture.asset(
-                              'assets/images/img_common_back.svg',
-                              width: 20,
-                              height: 20,
+                      // 뒤로가기 버튼
+                      Positioned(
+                        left: 16,
+                        child: GestureDetector(
+                          onTap: () => popOrGoRoom(context),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: const BoxDecoration(
+                              color: AppColors.darkIvory,
+                              shape: BoxShape.circle,
                             ),
+                            child: Center(
+                              child: SvgPicture.asset(
+                                'assets/images/img_common_back.svg',
+                                width: 20,
+                                height: 20,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 정렬 버튼
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Theme(
+                      data: Theme.of(context).copyWith(
+                        splashFactory: NoSplash.splashFactory,
+                        highlightColor: Colors.transparent,
+                        hoverColor: Colors.transparent,
+                        focusColor: Colors.transparent,
+                      ),
+                      child: PopupMenuButton<String>(
+                        initialValue: feedState.sort.label,
+                        position: PopupMenuPosition.under,
+                        color: AppColors.darkIvory,
+                        elevation: 0,
+                        shadowColor: Colors.transparent,
+                        surfaceTintColor: Colors.transparent,
+                        offset: const Offset(0, 4),
+                        constraints: const BoxConstraints(
+                          minWidth: 120,
+                          maxWidth: 120,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        onSelected: (value) {
+                          final sort = value == '최신순'
+                              ? FeedSort.latest
+                              : FeedSort.oldest;
+
+                          ref.read(feedProvider.notifier).changeSort(sort);
+                        },
+                        itemBuilder: (context) => [
+                          _buildSortMenuItem('최신순', feedState.sort),
+                          _buildSortMenuItem('오래된순', feedState.sort),
+                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          color: AppColors.background,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                feedState.sort.label,
+                                style: const TextStyle(
+                                  fontFamily: 'Pretendard',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1,
+                                  letterSpacing: -0.35,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 18,
+                                color: AppColors.textPrimary,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -199,91 +297,65 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ],
                 ),
               ),
-            ),
 
-            // 정렬 버튼
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Theme(
-                    data: Theme.of(context).copyWith(
-                      splashFactory: NoSplash.splashFactory,
-                      highlightColor: Colors.transparent,
-                      hoverColor: Colors.transparent,
-                      focusColor: Colors.transparent,
-                    ),
-                    child: PopupMenuButton<String>(
-                      initialValue: feedState.sort.label,
-                      position: PopupMenuPosition.under,
-                      color: AppColors.darkIvory,
-                      elevation: 0,
-                      shadowColor: Colors.transparent,
-                      surfaceTintColor: Colors.transparent,
-                      offset: const Offset(0, 4),
-                      constraints: const BoxConstraints(
-                        minWidth: 120,
-                        maxWidth: 120,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      onSelected: (value) {
-                        final sort = value == '최신순'
-                            ? FeedSort.latest
-                            : FeedSort.oldest;
-
-                        ref.read(feedProvider.notifier).changeSort(sort);
-                      },
-                      itemBuilder: (context) => [
-                        _buildSortMenuItem('최신순', feedState.sort),
-                        _buildSortMenuItem('오래된순', feedState.sort),
-                      ],
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        color: AppColors.background,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              feedState.sort.label,
-                              style: const TextStyle(
-                                fontFamily: 'Pretendard',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w400,
-                                height: 1,
-                                letterSpacing: -0.35,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            const Icon(
-                              Icons.keyboard_arrow_down,
-                              size: 18,
-                              color: AppColors.textPrimary,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // 아이템 목록
-            Expanded(child: _buildFeedContent(feedState)),
-          ],
+              // 아이템 목록
+              Expanded(child: _buildFeedContent(feedState)),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildFeedContent(FeedState state) {
+    final run = widget.tutorial;
+    if (run?.itemId != null) {
+      final saved = state.items
+          .where((item) => item.id == run!.itemId)
+          .firstOrNull;
+      final photo = run!.photo;
+      // The list may not yet include the just-created item. Always open its returned ID.
+      return Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Semantics(
+            label: '방금 기록한 사진 열기',
+            button: true,
+            child: GestureDetector(
+              key: _card,
+              behavior: HitTestBehavior.opaque,
+              onTap: () async {
+                await context.push<bool>('/items/${run.itemId}', extra: run);
+                if (mounted && (run.finished || run.skipped)) {
+                  popOrGoRoom(context);
+                }
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 79,
+                  height: 105,
+                  child: photo != null
+                      ? Image.memory(photo, fit: BoxFit.cover, cacheWidth: 240)
+                      : saved != null
+                      ? Image.network(
+                          saved.imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.photo_outlined),
+                        )
+                      : const ColoredBox(
+                          color: AppColors.darkIvory,
+                          child: Icon(Icons.photo_outlined),
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     // 최초 로딩
     if (state.isLoading && state.items.isEmpty) {
       return const Center(
@@ -364,11 +436,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }
 
         final item = state.items[index];
-
         return GestureDetector(
           onTap: () async {
             final deleted = await context.push<bool>('/items/${item.id}');
-
+            if (!mounted) return;
             if (deleted == true && mounted) {
               await ref.read(feedProvider.notifier).fetchInitial();
             }

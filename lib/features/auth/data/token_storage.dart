@@ -7,31 +7,40 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 ///   팀 API 통신 구조가 정해지면 같이 추가해요.
 class TokenStorage {
   TokenStorage({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage(),
+      _keyPrefix = '';
+
+  TokenStorage.guest({FlutterSecureStorage? storage})
+    : _storage = storage ?? const FlutterSecureStorage(),
+      _keyPrefix = 'guest.';
 
   static const accessTokenKey = 'accessToken';
   static const refreshTokenKey = 'refreshToken';
 
   final FlutterSecureStorage _storage;
+  final String _keyPrefix;
 
   Future<void> saveTokens({
     required String accessToken,
     required String refreshToken,
   }) async {
-    await _storage.write(key: accessTokenKey, value: accessToken);
-    await _storage.write(key: refreshTokenKey, value: refreshToken);
+    await _storage.write(key: '$_keyPrefix$accessTokenKey', value: accessToken);
+    await _storage.write(
+      key: '$_keyPrefix$refreshTokenKey',
+      value: refreshToken,
+    );
   }
 
   Future<String?> getAccessToken() async {
-    return _storage.read(key: accessTokenKey);
+    return _storage.read(key: '$_keyPrefix$accessTokenKey');
   }
 
   Future<String?> getRefreshToken() async {
-    return _storage.read(key: refreshTokenKey);
+    return _storage.read(key: '$_keyPrefix$refreshTokenKey');
   }
 
   Future<void> clearTokens() async {
-    await _storage.delete(key: accessTokenKey);
-    await _storage.delete(key: refreshTokenKey);
+    await _storage.delete(key: '$_keyPrefix$accessTokenKey');
+    await _storage.delete(key: '$_keyPrefix$refreshTokenKey');
   }
 }
