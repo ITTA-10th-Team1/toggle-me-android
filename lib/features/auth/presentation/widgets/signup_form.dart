@@ -284,13 +284,15 @@ class _SignupFormState extends State<SignupForm> {
     });
   }
 
-  /// 인증번호 6자리가 막 채워지면(입력·붙여넣기) [확인]을 누르지 않아도 바로 확인해요.
+  /// 인증번호가 새 6자리로 바뀌면(입력·붙여넣기) [확인]을 누르지 않아도 바로 확인해요.
+  /// 틀린 6자리 위에 다른 6자리를 붙여넣어도 한 번 확인해요. (PR #14 리뷰)
+  /// 글자는 그대로고 커서만 움직였을 때는 다시 확인하지 않아요.
   void _onCodeChanged() {
     final code = _codeController.text;
-    final justCompleted = code.length == 6 && _lastCode.length != 6;
+    final newFullCode = code.length == 6 && code != _lastCode;
     _lastCode = code;
     setState(() {});
-    if (justCompleted && _canVerify) _verifyCode();
+    if (newFullCode && _canVerify) _verifyCode();
   }
 
   /// [붙여넣기] 버튼: 복사해 둔 글에서 인증번호 6자리를 찾아 넣어요.
