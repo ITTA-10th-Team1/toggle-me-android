@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -37,7 +38,8 @@ class _Picker implements ItemImagePicker {
 }
 
 class _Repo extends ItemRepository {
-  _Repo(this.candidate) : super(ApiClient());
+  _Repo(this.candidate, {this.waitForAnalysis}) : super(ApiClient());
+  final Future<void>? waitForAnalysis;
   final bool candidate;
   int saves = 0;
   int analyses = 0;
@@ -55,19 +57,23 @@ class _Repo extends ItemRepository {
   Future<ImageAnalysisStatus> pollAnalysis(
     String id, {
     bool Function()? shouldContinue,
-  }) async => ImageAnalysisStatus.fromJson({
-    'status': 'COMPLETED',
-    'result': {
-      if (id == 'manual') 'tags': ['쿠키'],
-      'candidates': [
-        if (candidate)
-          {
-            'furnitureTypeId': 82,
-            'tags': ['딸기', '케이크'],
-          },
-      ],
-    },
-  });
+  }) async {
+    if (id == 'auto') await waitForAnalysis;
+    return ImageAnalysisStatus.fromJson({
+      'status': 'COMPLETED',
+      'result': {
+        if (id == 'manual') 'tags': ['쿠키'],
+        'candidates': [
+          if (candidate)
+            {
+              'furnitureTypeId': 82,
+              'tags': ['딸기', '케이크'],
+            },
+        ],
+      },
+    });
+  }
+
   @override
   Future<int> registerItem({
     required String imageKey,
@@ -252,7 +258,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('10/11'), findsOneWidget);
     await preview(tester, 'step10');
-    await tester.tap(find.text('이것도 좋아하실 것 같아요!'));
+    await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
     expect(find.text('11/11'), findsOneWidget);
     await preview(tester, 'step11');
@@ -354,7 +360,7 @@ void main() {
       expect(shares, 0);
       await tester.tap(find.text('기록하기'));
       expect(records, 1);
-      await tester.tap(find.text('건너뛰기'));
+      await tester.tap(find.text('나가기 ›'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('그만하기'));
       await tester.pumpAndSettle();
@@ -420,7 +426,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final run = TutorialRun();
-      final repo = _Repo(candidate);
+      final analysis = Completer<void>();
+      final repo = _Repo(candidate, waitForAnalysis: analysis.future);
       final router = GoRouter(
         routes: [
           GoRoute(
@@ -464,10 +471,22 @@ void main() {
       await tap('열기');
       expect(find.text('2/11'), findsOneWidget);
       if (candidate) await preview(tester, 'step2');
-      await tap('건너뛰기');
+      await tap('나가기 ›');
       await tap('계속하기');
       await tap('사진을 올려주세요');
-      await tap('갤러리에서 선택');
+      await tester.tap(find.text('갤러리에서 선택'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('2/11'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '다음'))
+            .onPressed,
+        isNull,
+      );
+      analysis.complete();
+      await tester.pumpAndSettle();
       expect(find.text('3/11'), findsOneWidget);
       if (candidate) await preview(tester, 'step3');
       if (!candidate) await tap('냉장고');
@@ -497,7 +516,7 @@ void main() {
       await tap('다음');
       expect(find.text('7/11'), findsOneWidget);
       if (candidate) await preview(tester, 'step7');
-      await tap('기록하기');
+      await tap('다음');
       expect(run.itemId, 713);
       expect(run.typeId, 82);
       expect(repo.saves, 1);

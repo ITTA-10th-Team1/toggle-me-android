@@ -7,10 +7,15 @@ import '../../../app/theme/app_colors.dart';
 
 /// The yard horizon sits at 406/800 of the screen, behind the room floor.
 class RoomBackground extends StatelessWidget {
-  const RoomBackground({super.key, required this.child, this.editing = false});
+  const RoomBackground({
+    super.key,
+    required this.child,
+    this.editing = false,
+    this.isNight = false,
+  });
 
   final Widget child;
-  final bool editing;
+  final bool editing, isNight;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -31,7 +36,9 @@ class RoomBackground extends StatelessWidget {
               alignment: Alignment.topCenter,
               heightFactor: editing ? 1.22 : 1,
               child: SvgPicture.asset(
-                'assets/room/icons/yard.svg',
+                isNight
+                    ? 'assets/room/icons/yard_night.svg'
+                    : 'assets/room/icons/yard.svg',
                 fit: BoxFit.fill,
                 excludeFromSemantics: true,
               ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:toggle_me/features/room/presentation/room_background.dart';
 import 'package:toggle_me/features/room/domain/room_weather.dart';
 import 'package:toggle_me/features/room/presentation/room_sky.dart';
 
@@ -9,17 +11,26 @@ void main() {
   final cloud = find.byKey(const ValueKey('cloud'));
 
   Widget sky(
-    RoomWeather weather,
+    RoomWeather? weather,
     DateTime Function() now, {
     bool reduce = true,
   }) {
-    return MediaQuery(
-      data: MediaQueryData(disableAnimations: reduce),
-      child: Center(
-        child: SizedBox(
-          width: 360,
-          height: 530,
-          child: RoomSky(weather: weather, now: now),
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduce),
+        child: Center(
+          child: SizedBox(
+            width: 360,
+            height: 530,
+            child: RoomDaylight(
+              now: now,
+              builder: (_, isNight) => RoomBackground(
+                isNight: isNight,
+                child: RoomSky(weather: weather, isNight: isNight),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -43,25 +54,47 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('resume checks Korean time and clouds replace the moon', (
-    tester,
-  ) async {
-    var clock = DateTime.utc(2026, 12, 16, 8);
-    DateTime now() => clock;
-    await tester.pumpWidget(sky(RoomWeather.clear, now));
-    expect(sun, findsOneWidget);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    clock = clock.add(const Duration(hours: 2));
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    expect(moon, findsOneWidget);
-    for (final weather in [RoomWeather.cloudy, RoomWeather.partlyCloudy]) {
-      await tester.pumpWidget(sky(weather, now));
-      expect(cloud, findsOneWidget);
+  testWidgets(
+    'resume adds the moon and night yard without a weather response',
+    (tester) async {
+      var clock = DateTime.utc(2026, 12, 16, 8);
+      DateTime now() => clock;
+      await tester.pumpWidget(sky(null, now));
+      String? yard() =>
+          (tester.widget<SvgPicture>(find.byType(SvgPicture)).bytesLoader
+                  as SvgAssetLoader)
+              .assetName;
+      expect(yard(), 'assets/room/icons/yard.svg');
       expect(moon, findsNothing);
-      expect(sun, findsNothing);
-    }
-  });
+      expect(sun, findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      clock = clock.add(const Duration(hours: 2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(moon, findsOneWidget);
+      expect(yard(), 'assets/room/icons/yard_night.svg');
+      for (final hour in [10, 8]) {
+        clock = DateTime.utc(2026, 12, 16, hour);
+        for (final (weather, hasCloud) in [
+          (RoomWeather.cloudy, true),
+          (RoomWeather.partlyCloudy, true),
+          (RoomWeather.rain, false),
+          (RoomWeather.snow, false),
+        ]) {
+          await tester.pumpWidget(sky(weather, () => clock));
+          expect(cloud, hasCloud ? findsOneWidget : findsNothing);
+          expect(moon, findsNothing);
+          expect(sun, findsNothing);
+          expect(
+            yard(),
+            hour == 10
+                ? 'assets/room/icons/yard_night.svg'
+                : 'assets/room/icons/yard.svg',
+          );
+        }
+      }
+    },
+  );
 
   testWidgets('cloud drifts both ways and respects reduced motion', (
     tester,

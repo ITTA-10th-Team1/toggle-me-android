@@ -21,6 +21,19 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final _card = GlobalKey();
+  bool _openingTutorialItem = false;
+
+  Future<void> _openTutorialItem(TutorialRun run) async {
+    if (_openingTutorialItem) return;
+    _openingTutorialItem = true;
+    try {
+      await context.push<bool>('/items/${run.itemId}', extra: run);
+      if (mounted && (run.finished || run.skipped)) popOrGoRoom(context);
+    } finally {
+      _openingTutorialItem = false;
+    }
+  }
+
   void _skip() {
     widget.tutorial!.skipped = true;
     popOrGoRoom(context);
@@ -163,6 +176,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             9,
             _card,
             '${run!.furnitureName}에 기록한 취향들이 여기 모여요.\n눌러서 열어볼까요?',
+            onNext: () => _openTutorialItem(run),
           );
     return TutorialCoach(
       step: coach,
@@ -325,12 +339,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: GestureDetector(
               key: _card,
               behavior: HitTestBehavior.opaque,
-              onTap: () async {
-                await context.push<bool>('/items/${run.itemId}', extra: run);
-                if (mounted && (run.finished || run.skipped)) {
-                  popOrGoRoom(context);
-                }
-              },
+              onTap: () => _openTutorialItem(run),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: SizedBox(
