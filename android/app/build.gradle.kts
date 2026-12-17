@@ -21,10 +21,31 @@ val uploadKeyProperties = Properties().apply {
     }
 }
 
-fun uploadKeyProperty(name: String): String =
-    requireNotNull(uploadKeyProperties.getProperty(name)?.takeIf { it.isNotBlank() }) {
-        "Missing $name in android/key.properties."
+val signingFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val missingSigningFields = signingFields.filter { uploadKeyProperties.getProperty(it).isNullOrBlank() }
+val uploadKeystore = uploadKeyProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+
+val verifyUploadSigning = tasks.register("verifyUploadSigning") {
+    val hasProperties = uploadKeyPropertiesFile.isFile
+    val hasKeystore = uploadKeystore?.isFile == true
+    doLast {
+        if (!hasProperties) {
+            throw GradleException("Android release signing requires android/key.properties.")
+        }
+        if (missingSigningFields.isNotEmpty()) {
+            throw GradleException("Missing release signing fields: " + missingSigningFields.joinToString())
+        }
+        if (!hasKeystore) {
+            throw GradleException("Release keystore not found. Check storeFile in android/key.properties.")
+        }
     }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyUploadSigning)
+}
 
 android {
     namespace = "site.toggleme.app"
@@ -53,12 +74,12 @@ android {
         manifestPlaceholders["kakaoNativeAppKey"] = kakaoNativeAppKey
     }
 
-    val uploadSigning = if (uploadKeyPropertiesFile.isFile) {
+    val uploadSigning = if (missingSigningFields.isEmpty() && uploadKeystore?.isFile == true) {
         signingConfigs.create("release") {
-            storeFile = rootProject.file(uploadKeyProperty("storeFile"))
-            storePassword = uploadKeyProperty("storePassword")
-            keyAlias = uploadKeyProperty("keyAlias")
-            keyPassword = uploadKeyProperty("keyPassword")
+            storeFile = uploadKeystore
+            storePassword = uploadKeyProperties.getProperty("storePassword")
+            keyAlias = uploadKeyProperties.getProperty("keyAlias")
+            keyPassword = uploadKeyProperties.getProperty("keyPassword")
         }
     } else {
         null
@@ -66,7 +87,6 @@ android {
 
     buildTypes {
         release {
-            // Without the upload keystore, Gradle produces an unsigned release.
             signingConfig = uploadSigning
         }
     }
