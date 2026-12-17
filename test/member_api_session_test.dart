@@ -8,7 +8,6 @@ import 'package:toggle_me/core/network/member_api.dart';
 import 'package:toggle_me/features/auth/data/token_storage.dart';
 import 'package:toggle_me/features/onboarding/data/automatic_member_profile.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
-import 'package:toggle_me/features/room/domain/room_visibility.dart';
 
 class _Tokens extends TokenStorage {
   String? access = 'account-a', refresh = 'refresh-a';
@@ -263,7 +262,7 @@ void main() {
     });
   }
   test(
-    'account change during onboarding stops subsequent visibility save',
+    'account change during onboarding rejects the previous account response',
     () async {
       final tokens = _Tokens();
       final adapter = _Adapter((o) {
@@ -275,11 +274,7 @@ void main() {
       final repo = RoomRepository(api);
       final session = await api.captureSession();
       await expectLater(
-        repo.create([1, 2], RoomVisibility.socialOn, session: session),
-        throwsA(isA<MemberApiException>()),
-      );
-      await expectLater(
-        repo.visibility(83, RoomVisibility.socialOn, session: session),
+        repo.create(session: session),
         throwsA(isA<MemberApiException>()),
       );
       expect(adapter.requests.length, 1);

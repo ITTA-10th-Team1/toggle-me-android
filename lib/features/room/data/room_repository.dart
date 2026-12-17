@@ -1,6 +1,7 @@
 import '../../../core/network/member_api.dart';
 import '../domain/room_data.dart';
 import '../domain/room_visibility.dart';
+import 'room_layout_store.dart';
 
 class RoomRepository {
   RoomRepository(this.api);
@@ -27,17 +28,25 @@ class RoomRepository {
       .map((e) => Map<String, dynamic>.from(e as Map))
       .toList();
 
-  Future<RoomData?> load() async {
+  Future<RoomData?> load({int? memberId}) async {
     final rooms = await list('/api/v1/rooms');
     if (rooms.isEmpty) return null;
     final room = rooms.first;
     final id = (room['id'] as num).toInt();
-    final furniture = await furnitureForRoom(id);
+    final floorId = await _firstFloorId(id);
+    final furniture = await _floorFurniture(id, floorId);
     final tags = await list('/api/v1/rooms/$id/tags');
     return RoomData(
       id: id,
+      floorId: floorId,
       visibility: RoomVisibility.parse(room['visibility'] as String),
-      furniture: furniture,
+      furniture: memberId == null
+          ? furniture
+          : await RoomLayoutStore(
+              memberId,
+              id,
+              floorId,
+            ).restore(RoomFurniture.withYardBox(furniture)),
       tags: tags,
     );
   }
@@ -46,46 +55,183 @@ class RoomRepository {
     int id, {
     MemberApiSession? session,
   }) async {
+    final floorId = await _firstFloorId(id, session: session);
+    return _floorFurniture(id, floorId, session: session);
+  }
+
+  Future<List<RoomFurniture>> _floorFurniture(
+    int id,
+    int floorId, {
+    MemberApiSession? session,
+  }) async {
+    final path = '/api/v1/rooms/$id/floors/$floorId/furniture';
+    final furniture = await list(path, session: session);
+    return furniture.map(RoomFurniture.fromJson).toList();
+  }
+
+  Future<int> _firstFloorId(int id, {MemberApiSession? session}) async {
     final floors = await list('/api/v1/rooms/$id/floors', session: session);
     final floor = floors.where((e) => e['floorNumber'] == 1).firstOrNull;
     if (floor == null) {
       throw const MemberApiException('FLOOR_MISSING', '방의 1층 정보를 찾지 못했어요.');
     }
-    final furniture = await list(
-      '/api/v1/rooms/$id/floors/${floor['id']}/furniture',
-      session: session,
-    );
-    return furniture.map(RoomFurniture.fromJson).toList();
+    return (floor['id'] as num).toInt();
   }
 
-  Future<RoomVisibility> visibility(
+  Future<void> saveEdits(
+    int memberId,
+    RoomData original,
+    List<RoomFurniture> draft, {
+    required MemberApiSession session,
+  }) async {
+    final before = {for (final item in original.furniture) item.typeId: item};
+    final changes = <int, Map<String, dynamic>>{};
+    RoomFurniture? box;
+    for (final item in draft) {
+      final previous = before[item.typeId];
+      if (previous == null) throw _outdated;
+      final delta = <String, dynamic>{
+        if (previous.hidden != item.hidden) 'hidden': item.hidden,
+      };
+      if (item.localPose != null) {
+        final position = {
+          ...item.localPose!.values['position'] as Map<String, double>,
+          if (!item.isLocalBox)
+            if (previous.scene['position'] case {'y': final num y}) 'y': y,
+        };
+        final rotation = item.localPose!.values['rotationQuaternion'];
+        if (!_same('position', previous.scene['position'], position)) {
+          delta['position'] = position;
+        }
+        if (!_same(
+          'rotationQuaternion',
+          previous.scene['rotationQuaternion'],
+          rotation,
+        )) {
+          delta['rotationQuaternion'] = rotation;
+        }
+      }
+      if (delta.isEmpty) continue;
+      if (item.isLocalBox) {
+        box = item;
+      } else {
+        changes[item.typeId] = delta;
+      }
+    }
+
+    if (changes.isNotEmpty) {
+      var needsPut = false;
+      // The server requires all active types. Preserve unedited fields from
+      // this read. A server-side revision is still needed for an atomic check.
+      final latest = await _floorFurniture(
+        original.id,
+        original.floorId,
+        session: session,
+      );
+      if (!latest
+          .map((item) => item.typeId)
+          .toSet()
+          .containsAll(changes.keys)) {
+        throw _outdated;
+      }
+      final rows = <Map<String, dynamic>>[];
+      for (final item in latest) {
+        final row = _putRow(item);
+        final delta = changes[item.typeId];
+        if (delta != null) {
+          final previous = before[item.typeId]!;
+          for (final entry in delta.entries) {
+            final field = entry.key;
+            final current = item.scene[field];
+            if (_same(field, current, entry.value)) continue;
+            if (!_same(field, current, previous.scene[field]) ||
+                (field != 'hidden' &&
+                    item.scene['variantId'] != previous.scene['variantId'])) {
+              throw _outdated;
+            }
+            row[field] = entry.value;
+            needsPut = true;
+          }
+        }
+        rows.add(row);
+      }
+      if (needsPut) {
+        await _putFurniture(original.id, original.floorId, rows, session);
+      }
+    }
+    if (box != null) {
+      try {
+        await session.ensureActive();
+        await RoomLayoutStore(
+          memberId,
+          original.id,
+          original.floorId,
+        ).save([box]);
+      } catch (_) {
+        // Reaching this point means all requested server edits either
+        // already matched the latest state or were accepted by the PUT.
+        throw LocalBoxSaveException(serverSaved: changes.isNotEmpty);
+      }
+    }
+  }
+
+  static const _outdated = MemberApiException(
+    'ROOM_EDIT_OUTDATED',
+    '다른 곳에서 가구 정보가 바뀌었어요. 방 편집을 다시 열고 시도해 주세요.',
+  );
+
+  static bool _same(String field, Object? a, Object? b) {
+    if (field == 'hidden' || a is! Map || b is! Map) return a == b;
+    final axes = field == 'position'
+        ? const ['x', 'y', 'z']
+        : const ['x', 'y', 'z', 'w'];
+    bool matches(int sign) => axes.every((axis) {
+      final x = a[axis], y = b[axis];
+      return x is num && y is num && (x - sign * y).abs() < 0.00001;
+    });
+    return matches(1) || (field == 'rotationQuaternion' && matches(-1));
+  }
+
+  static Map<String, dynamic> _putRow(RoomFurniture item) => {
+    'furnitureTypeId': item.typeId,
+    'variantId': item.scene['variantId'] as int,
+    'hidden': item.hidden,
+  };
+
+  Future<void> updateFurniture(
     int roomId,
-    RoomVisibility value, {
-    MemberApiSession? session,
+    List<RoomFurniture> furniture, {
+    int? floorId,
+    required MemberApiSession session,
   }) async {
-    final result = await _request(
-      'PATCH',
-      '/api/v1/rooms/$roomId/visibility',
-      data: {'visibility': value.wireValue},
-      session: session,
-    );
-    return RoomVisibility.parse(result['visibility'] as String);
+    final floor = floorId ?? await _firstFloorId(roomId, session: session);
+    await _putFurniture(roomId, floor, [
+      for (final item in furniture)
+        if (!item.isLocalBox) _putRow(item),
+    ], session);
   }
 
-  Future<int> create(
-    List<int> variants,
-    RoomVisibility visibility, {
-    MemberApiSession? session,
-  }) async {
+  Future<void> _putFurniture(
+    int roomId,
+    int floorId,
+    List<Map<String, dynamic>> rows,
+    MemberApiSession session,
+  ) async {
+    final path = '/api/v1/rooms/$roomId/floors/$floorId/furniture';
+    await _request('PUT', path, data: {'furniture': rows}, session: session);
+  }
+
+  Future<int> create({MemberApiSession? session}) async {
     final body = await _request(
       'POST',
       '/api/v1/members/onboarding',
-      data: {
-        'furnitureVariantIds': variants,
-        'visibility': visibility.wireValue,
-      },
       session: session,
     );
     return (body['roomId'] as num).toInt();
   }
+}
+
+class LocalBoxSaveException implements Exception {
+  const LocalBoxSaveException({required this.serverSaved});
+  final bool serverSaved;
 }

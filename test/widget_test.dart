@@ -1,5 +1,4 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:toggle_me/features/onboarding/data/room_onboarding_draft.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toggle_me/app/app.dart';
 import 'package:toggle_me/app/router/app_router.dart';
@@ -8,7 +7,6 @@ import 'package:toggle_me/app/router/app_routes.dart';
 void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
-    roomOnboardingDraft.reset();
     appRouter.go(AppRoutes.onboarding);
   });
 

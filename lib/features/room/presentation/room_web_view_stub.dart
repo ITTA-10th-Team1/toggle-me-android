@@ -6,11 +6,15 @@ class RoomWebView extends StatelessWidget {
     required this.bridge,
     required this.onStatus,
     required this.onFurniture,
+    this.onEdit,
+    this.onEditReady,
     this.interactive = true,
   });
   final String bridge;
   final ValueChanged<String> onStatus;
   final ValueChanged<String> onFurniture;
+  final ValueChanged<String>? onEdit;
+  final ValueChanged<ValueChanged<String>>? onEditReady;
   final bool interactive;
 
   @override

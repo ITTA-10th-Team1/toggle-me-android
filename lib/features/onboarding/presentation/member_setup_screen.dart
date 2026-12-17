@@ -4,10 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../core/network/member_api.dart';
 import '../../../core/widgets/app_notice.dart';
-import '../../../core/widgets/room_mode_toggle.dart';
 import '../../room/data/room_repository.dart';
-import '../../room/domain/room_visibility.dart';
-import '../data/room_onboarding_draft.dart';
 import '../data/automatic_member_profile.dart';
 
 /// Profile and first-room submission. The walkthrough can be added separately.
@@ -25,12 +22,9 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
   late final repo = widget.repository ?? RoomRepository(memberApi);
   final nickname = TextEditingController();
   final handle = TextEditingController();
-  final selected = <int, int>{};
-  List<Map<String, dynamic>> types = [];
   bool loading = true, saving = false, needsProfile = true;
   String? error;
-  MemberApiSession? _autoSession;
-  RoomVisibility visibility = roomOnboardingDraft.visibility;
+  MemberApiSession? _session;
 
   @override
   void initState() {
@@ -51,50 +45,12 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
       error = null;
     });
     try {
-      await roomOnboardingDraft.restore();
-      visibility = roomOnboardingDraft.visibility;
-      if (widget.autoStart) {
-        _autoSession = await repo.api.captureSession(isActive: () => mounted);
-      }
-      final me = await repo.me(session: _autoSession);
-      final all = await repo.list(
-        '/api/v1/furniture-types',
-        session: _autoSession,
-      );
-      final supported = all
-          .where((e) => const {'mirror', 'fridge', 'desk', 'bookshelf'}.contains(e['code']))
-          .toList();
-      final choices = <int, int>{};
-      for (final type in supported) {
-        final variants = await repo.list(
-          '/api/v1/furniture-types/${type['id']}/variants',
-          session: _autoSession,
-        );
-        if (variants.length != 1) {
-          throw const MemberApiException(
-            'DESIGN_SELECTION',
-            '기본 가구 디자인을 확인하지 못했어요.',
-          );
-        }
-        choices[(type['id'] as num).toInt()] = (variants.single['id'] as num)
-            .toInt();
-      }
-      if (!const {'mirror', 'fridge'}.every(
-        (code) => supported.any((type) => type['code'] == code),
-      )) {
-        throw const MemberApiException(
-          'FURNITURE_MISSING',
-          '거울·냉장고 정보를 확인하지 못했어요.',
-        );
-      }
+      _session = await repo.api.captureSession(isActive: () => mounted);
+      final me = await repo.me(session: _session);
       if (!mounted) return;
       setState(() {
         needsProfile = me['profileCompleted'] != true;
         nickname.text = me['nickname'] as String? ?? '';
-        types = supported;
-        selected
-          ..clear()
-          ..addAll(choices);
         loading = false;
       });
       if (widget.autoStart) await submit();
@@ -114,9 +70,9 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
     try {
       if (needsProfile) {
         if (widget.autoStart) {
-          await AutomaticMemberProfile(_autoSession!).save(nickname.text);
+          await AutomaticMemberProfile(_session!).save(nickname.text);
         } else {
-          final available = await repo.api.request(
+          final available = await _session!.request(
             'GET',
             Uri(
               path: '/api/v1/members/handle-availability',
@@ -131,7 +87,7 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
               _ => 'ID는 영문 소문자·숫자·밑줄 3~20자로 입력해 주세요.',
             });
           }
-          await repo.api.request(
+          await _session!.request(
             'PATCH',
             '/api/v1/members/me/profile',
             data: {
@@ -143,16 +99,8 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
         if (!mounted) return;
         setState(() => needsProfile = false);
       }
-      final id = await repo.create(
-        selected.values.toList(),
-        visibility,
-        session: _autoSession,
-      );
-      // Existing/temporarily auto-created rooms ignore onboarding visibility.
-      // Explicitly save the user's current choice after a successful submission.
-      await repo.visibility(id, visibility, session: _autoSession);
-      await roomOnboardingDraft.clear();
-      await _autoSession?.ensureActive();
+      await repo.create(session: _session);
+      await _session?.ensureActive();
       if (mounted) context.go(AppRoutes.room);
     } catch (e) {
       if (mounted) {
@@ -209,27 +157,6 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
                   const SizedBox(height: 24),
                 ],
                 const Text('기본 가구로 방을 시작해요.'),
-                for (final type in types)
-                  ListTile(
-                    leading: const Icon(Icons.check_circle_outline),
-                    title: Text(type['name'] as String),
-                  ),
-                Row(
-                  children: [
-                    const Expanded(child: Text('방 공개')),
-                    RoomModeToggle(
-                      isOn: visibility.isPublic,
-                      onChanged: saving
-                          ? null
-                          : (on) => setState(() {
-                              visibility = on
-                                  ? RoomVisibility.socialOn
-                                  : RoomVisibility.socialOff;
-                              roomOnboardingDraft.visibility = visibility;
-                            }),
-                    ),
-                  ],
-                ),
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: saving ? null : submit,
