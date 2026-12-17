@@ -1,5 +1,11 @@
 import java.util.Properties
 
+plugins {
+    id("com.android.application")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
 // 카카오 네이티브 앱 키는 git에 올라가지 않는 android/local.properties에서 읽어요.
 // (예시: android/local.properties.example)
 val localProperties = Properties().apply {
@@ -8,14 +14,20 @@ val localProperties = Properties().apply {
 }
 val kakaoNativeAppKey: String = localProperties.getProperty("kakao.nativeAppKey") ?: ""
 
-plugins {
-    id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
-    id("dev.flutter.flutter-gradle-plugin")
+val uploadKeyPropertiesFile = rootProject.file("key.properties")
+val uploadKeyProperties = Properties().apply {
+    if (uploadKeyPropertiesFile.isFile) {
+        uploadKeyPropertiesFile.inputStream().use { load(it) }
+    }
 }
 
+fun uploadKeyProperty(name: String): String =
+    requireNotNull(uploadKeyProperties.getProperty(name)?.takeIf { it.isNotBlank() }) {
+        "Missing $name in android/key.properties."
+    }
+
 android {
-    namespace = "com.example.toggle_me"
+    namespace = "site.toggleme.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -25,8 +37,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.toggle_me"
+        applicationId = "site.toggleme.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -42,11 +53,21 @@ android {
         manifestPlaceholders["kakaoNativeAppKey"] = kakaoNativeAppKey
     }
 
+    val uploadSigning = if (uploadKeyPropertiesFile.isFile) {
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(uploadKeyProperty("storeFile"))
+            storePassword = uploadKeyProperty("storePassword")
+            keyAlias = uploadKeyProperty("keyAlias")
+            keyPassword = uploadKeyProperty("keyPassword")
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the upload keystore, Gradle produces an unsigned release.
+            signingConfig = uploadSigning
         }
     }
 }

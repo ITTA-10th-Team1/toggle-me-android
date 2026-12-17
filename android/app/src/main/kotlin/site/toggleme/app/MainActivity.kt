@@ -1,4 +1,4 @@
-package com.example.toggle_me
+package site.toggleme.app
 
 import io.flutter.embedding.android.FlutterActivity
 
