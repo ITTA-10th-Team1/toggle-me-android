@@ -58,7 +58,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
   }
 
   CoachStep? get _coach {
-    if (_guideStep == 0) return null;
+    if (_guideStep == 0 || _pendingBoxSave != null) return null;
     final hasSelection = _selectionBounds != null && _selected != null;
     final (target, message, above) = switch (_guideStep) {
       1 => (
@@ -106,7 +106,8 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
 
   bool get _busy => _saving || _confirming;
   bool _saving = false;
-  bool _serverSaved = false;
+  List<RoomFurniture>? _pendingBoxSave;
+  bool get _editingLocked => _busy || _pendingBoxSave != null;
   bool _reloadOnClose = false;
   bool _confirming = false;
   String? _notice;
@@ -131,7 +132,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
   }
 
   void _select(String code) {
-    if (_busy || _preview.currentState?.ready != true) return;
+    if (_editingLocked || _preview.currentState?.ready != true) return;
     final selected = _draft.any((item) => item.code == code && !item.hidden)
         ? code
         : null;
@@ -164,7 +165,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
   }
 
   void _toggle(RoomFurniture item) {
-    if (_busy) return;
+    if (_editingLocked) return;
     if (_preview.currentState?.ready != true) {
       _showNotice('방이 로딩된 후 다시 시도해 주세요.');
       return;
@@ -192,43 +193,53 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
 
   Future<void> _save() async {
     if (_busy) return;
-    if (_preview.currentState?.ready != true) {
+    var draft = _pendingBoxSave;
+    if (draft == null && _preview.currentState?.ready != true) {
       if (_guideStep == 5) await _finishGuide();
       return;
     }
     setState(() => _saving = true);
     try {
-      final snapshot = await _preview.currentState!.snapshot(saving: true);
-      if (!mounted) return;
-      if (snapshot['overlap'] case [String first, String second]) {
-        final a = RoomFurnitureCatalog.byCode[first]!.label;
-        final b = RoomFurnitureCatalog.byCode[second]!.label;
-        _showNotice('가구가 겹쳐 저장할 수 없어요.\n$a · $b 사이를 조금 띄워 주세요.');
-        return;
+      if (draft == null) {
+        final snapshot = await _preview.currentState!.snapshot(saving: true);
+        if (!mounted) return;
+        if (snapshot['overlap'] case [String first, String second]) {
+          final a = RoomFurnitureCatalog.byCode[first]!.label;
+          final b = RoomFurnitureCatalog.byCode[second]!.label;
+          _showNotice('가구가 겹쳐 저장할 수 없어요.\n$a · $b 사이를 조금 띄워 주세요.');
+          return;
+        }
+        final poses = snapshot['poses'] as Map;
+        if (!_visibilityChanged && poses.isEmpty) {
+          await _finishGuide();
+          if (mounted) Navigator.of(context).pop(_reloadOnClose);
+          return;
+        }
+        draft = List.unmodifiable(
+          _draft.map((item) {
+            if (!poses.containsKey(item.code)) return item;
+            final pose = RoomPose.parse(poses[item.code]);
+            if (pose == null) {
+              throw const FormatException('Invalid furniture pose');
+            }
+            return item.copyWith(pose: pose);
+          }),
+        );
       }
-      final poses = snapshot['poses'] as Map;
-      if (!_visibilityChanged && poses.isEmpty) {
-        await _finishGuide();
-        if (mounted) Navigator.of(context).pop(_serverSaved || _reloadOnClose);
-        return;
-      }
-      final draft = _draft.map((item) {
-        if (!poses.containsKey(item.code)) return item;
-        final pose = RoomPose.parse(poses[item.code]);
-        if (pose == null) throw const FormatException('Invalid furniture pose');
-        return item.copyWith(pose: pose);
-      });
-      await widget.onSave(List.unmodifiable(draft));
+      await widget.onSave(draft);
       if (mounted) await _finishGuide();
       if (mounted) Navigator.of(context).pop(true);
     } on LocalBoxSaveException catch (error) {
-      _serverSaved = _serverSaved || error.serverSaved;
-      if (mounted) {
-        _showNotice(
-          _serverSaved
-              ? '가구는 저장됐지만 상자를 저장하지 못했어요. 다시 저장해 주세요.'
-              : '상자를 기기에 저장하지 못했어요. 다시 저장해 주세요.',
-        );
+      if (!mounted) return;
+      if (error.serverSaved && draft != null) {
+        final box = draft.singleWhere((item) => item.isLocalBox);
+        _noticeTimer?.cancel();
+        setState(() {
+          _pendingBoxSave = [box];
+          _notice = null;
+        });
+      } else {
+        _showNotice('상자를 기기에 저장하지 못했어요. 다시 눌러 주세요.');
       }
     } on MemberApiException catch (error) {
       if (error.code == 'ROOM_EDIT_OUTDATED') _reloadOnClose = true;
@@ -242,12 +253,13 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
 
   Future<void> _close() async {
     if (_busy) return;
-    if (_guideStep != 0) {
+    final pendingBox = _pendingBoxSave != null;
+    if (_guideStep != 0 && !pendingBox) {
       await _finishGuide();
       return;
     }
     setState(() => _confirming = true);
-    var changed = _visibilityChanged;
+    var changed = pendingBox || _visibilityChanged;
     if (!changed && _preview.currentState?.ready == true) {
       try {
         final snapshot = await _preview.currentState!.snapshot(saving: false);
@@ -258,17 +270,17 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
     }
     if (!mounted) return;
     if (!changed) {
-      Navigator.of(context).pop(_serverSaved || _reloadOnClose);
+      Navigator.of(context).pop(_reloadOnClose);
       return;
     }
     final discard = await showDialog<bool>(
       context: context,
-      builder: (_) => const _DiscardRoomEditDialog(),
+      builder: (_) => _DiscardRoomEditDialog(pendingBox: pendingBox),
     );
     if (!mounted) return;
     setState(() => _confirming = false);
     if (discard == true) {
-      Navigator.of(context).pop(_serverSaved || _reloadOnClose);
+      Navigator.of(context).pop(pendingBox || _reloadOnClose);
     }
   }
 
@@ -329,8 +341,10 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
                                           strokeWidth: 2,
                                         ),
                                       )
-                                    : const Text(
-                                        '저장',
+                                    : Text(
+                                        _pendingBoxSave == null
+                                            ? '저장'
+                                            : '상자 재저장',
                                         style: AppTextStyles.body1,
                                       ),
                               ),
@@ -339,12 +353,17 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
                         ),
                       ),
                     ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(10, 6, 10, 4),
-                      child: Text(
-                        '가구를 눌러 옮기거나 돌리고, 아래에서 빼거나 넣을 수 있어요',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.caption,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+                      child: Semantics(
+                        liveRegion: _pendingBoxSave != null,
+                        child: Text(
+                          _pendingBoxSave == null
+                              ? '가구를 눌러 옮기거나 돌리고, 아래에서 빼거나 넣을 수 있어요'
+                              : '가구 변경은 저장됐어요. 상자 변경을 저장하려면 상자 재저장을 눌러 주세요.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.caption,
+                        ),
                       ),
                     ),
                     Expanded(
@@ -361,7 +380,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
                                   fit: StackFit.expand,
                                   children: [
                                     AbsorbPointer(
-                                      absorbing: _busy,
+                                      absorbing: _editingLocked,
                                       child: RoomBackground(
                                         editing: true,
                                         child: RoomStage(
@@ -441,8 +460,12 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
                                           removeTarget: _removeTarget,
                                           restoreTarget: _restoreTarget,
                                           selected: _selected,
-                                          onSelect: _select,
-                                          onToggle: _busy ? null : _toggle,
+                                          onSelect: _editingLocked
+                                              ? null
+                                              : _select,
+                                          onToggle: _editingLocked
+                                              ? null
+                                              : _toggle,
                                         ),
                                       ),
                                     ],
@@ -491,7 +514,7 @@ class _FurniturePanel extends StatelessWidget {
 
   final List<RoomFurniture> furniture;
   final String? selected;
-  final ValueChanged<String> onSelect;
+  final ValueChanged<String>? onSelect;
   final GlobalKey removeTarget, restoreTarget;
   final ValueChanged<RoomFurniture>? onToggle;
   @override
@@ -549,7 +572,9 @@ class _FurniturePanel extends StatelessWidget {
                             catalog: catalog,
                             fixed: item.code == 'box',
                             selected: selected == item.code,
-                            onSelect: hidden ? null : () => onSelect(item.code),
+                            onSelect: hidden || onSelect == null
+                                ? null
+                                : () => onSelect!(item.code),
                             hidden: hidden,
                             onToggle: onToggle == null
                                 ? null
@@ -712,7 +737,9 @@ class _RoomEditNotice extends StatelessWidget {
 }
 
 class _DiscardRoomEditDialog extends StatelessWidget {
-  const _DiscardRoomEditDialog();
+  const _DiscardRoomEditDialog({required this.pendingBox});
+
+  final bool pendingBox;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -727,15 +754,15 @@ class _DiscardRoomEditDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              '방 편집을 그만둘까요?',
+              pendingBox ? '상자 변경을 버릴까요?' : '방 편집을 그만둘까요?',
               textAlign: TextAlign.center,
               style: AppTextStyles.head2.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
-            const Text(
-              '저장되지 않은 변경사항은 사라져요',
+            Text(
+              pendingBox ? '저장된 가구 변경은 방에 반영돼요.' : '저장되지 않은 변경사항은 사라져요',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMuted),
+              style: const TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 24),
             Row(

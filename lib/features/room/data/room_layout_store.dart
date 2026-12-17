@@ -18,7 +18,10 @@ class RoomLayoutStore {
 
   Future<List<RoomFurniture>> restore(List<RoomFurniture> items) async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_key);
+      final prefs = await SharedPreferences.getInstance();
+      // SharedPreferences updates its in-memory cache before a write completes.
+      await prefs.reload();
+      final raw = prefs.getString(_key);
       if (raw == null) return items;
       final poses = jsonDecode(raw);
       if (poses is! Map) return items;

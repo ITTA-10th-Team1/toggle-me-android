@@ -592,24 +592,32 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       const key = 'room.layout.v1.7.83.51';
       await prefs.setBool(key, false);
+      final partialFailure = throwsA(
+        isA<LocalBoxSaveException>().having(
+          (e) => e.serverSaved,
+          'serverSaved',
+          true,
+        ),
+      );
       await expectLater(
         repo.saveEdits(7, saved, draft, session: session),
-        throwsA(
-          isA<LocalBoxSaveException>().having(
-            (e) => e.serverSaved,
-            'serverSaved',
-            true,
-          ),
-        ),
+        partialFailure,
       );
       expect((row['position'] as Map)['x'], .8);
       final count = adapter.requests.where((r) => r.method == 'PUT').length;
-      await prefs.remove(key);
-      await repo.saveEdits(7, saved, draft, session: session);
+      // This also covers a retry after the first PUT's response was lost.
+      await expectLater(
+        repo.saveEdits(7, saved, draft, session: session),
+        partialFailure,
+      );
       expect(
         adapter.requests.where((r) => r.method == 'PUT'),
         hasLength(count),
       );
+      await prefs.remove(key);
+      final beforeBoxRetry = adapter.requests.length;
+      await repo.saveEdits(7, saved, [draft.last], session: session);
+      expect(adapter.requests, hasLength(beforeBoxRetry));
       final updated = await load();
       expect(updated.furniture.last.hidden, isFalse);
       final restored = updated.furniture.first;

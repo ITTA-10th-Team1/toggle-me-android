@@ -119,8 +119,8 @@ class RoomRepository {
       }
     }
 
-    var serverSaved = false;
     if (changes.isNotEmpty) {
+      var needsPut = false;
       // The server requires all active types. Preserve unedited fields from
       // this read. A server-side revision is still needed for an atomic check.
       final latest = await _floorFurniture(
@@ -150,12 +150,12 @@ class RoomRepository {
               throw _outdated;
             }
             row[field] = entry.value;
-            serverSaved = true;
+            needsPut = true;
           }
         }
         rows.add(row);
       }
-      if (serverSaved) {
+      if (needsPut) {
         await _putFurniture(original.id, original.floorId, rows, session);
       }
     }
@@ -168,7 +168,9 @@ class RoomRepository {
           original.floorId,
         ).save([box]);
       } catch (_) {
-        throw LocalBoxSaveException(serverSaved: serverSaved);
+        // Reaching this point means all requested server edits either
+        // already matched the latest state or were accepted by the PUT.
+        throw LocalBoxSaveException(serverSaved: changes.isNotEmpty);
       }
     }
   }
