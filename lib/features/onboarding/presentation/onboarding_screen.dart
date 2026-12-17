@@ -7,23 +7,17 @@ import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_gradients.dart';
-import '../data/room_onboarding_draft.dart';
-import '../../room/domain/room_visibility.dart';
 import '../../../core/widgets/app_button.dart';
-import '../../../core/widgets/room_mode_toggle.dart';
 import '../../../core/network/member_api.dart';
-import '../../../core/widgets/app_notice.dart';
 import '../../room/data/room_repository.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
-    this.roomDraft,
     this.resumeSession = false,
     this.repository,
   });
 
-  final RoomOnboardingDraft? roomDraft;
   final bool resumeSession;
   final RoomRepository? repository;
 
@@ -32,15 +26,12 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  late bool _isOn;
   bool _resuming = false;
   bool _redirecting = false;
-  RoomOnboardingDraft get _draft => widget.roomDraft ?? roomOnboardingDraft;
 
   @override
   void initState() {
     super.initState();
-    _isOn = _draft.visibility.isPublic;
     _resuming = widget.resumeSession;
     if (widget.resumeSession) _resume();
   }
@@ -48,10 +39,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _resume() async {
     final repo = widget.repository ?? RoomRepository(memberApi);
     try {
-      await _draft.restore();
-      if (!mounted) return;
-      setState(() => _isOn = _draft.visibility.isPublic);
-      if (!await repo.api.hasSession) return;
+      if (!await repo.api.hasSession || !mounted) return;
       final me = await repo.me();
       if (!mounted ||
           GoRouter.of(context).routeInformationProvider.value.uri.path !=
@@ -66,24 +54,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       // Offline sessions can retry through login; never erase stored room data.
     } finally {
       if (mounted && !_redirecting) setState(() => _resuming = false);
-    }
-  }
-
-  void _changeRoomMode(bool value) {
-    setState(() {
-      _isOn = value;
-      _draft.visibility = value
-          ? RoomVisibility.socialOn
-          : RoomVisibility.socialOff;
-    });
-  }
-
-  Future<void> _goToLogin() async {
-    try {
-      await _draft.persist();
-      if (mounted) context.go(AppRoutes.login);
-    } catch (_) {
-      if (mounted) showAppNotice(context, '공개 설정을 저장하지 못했어요. 다시 시도해 주세요.');
     }
   }
 
@@ -143,18 +113,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Image.asset(
-          'assets/images/onboarding_logo.png',
-          width: 120.26,
-          height: 23.6,
-          fit: BoxFit.contain,
-        ),
-
-        RoomModeToggle(isOn: _isOn, onChanged: _changeRoomMode),
-      ],
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Image.asset(
+        'assets/images/onboarding_logo.png',
+        width: 120.26,
+        height: 23.6,
+        fit: BoxFit.contain,
+      ),
     );
   }
 
@@ -170,38 +136,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           return SizedBox(
             width: imageSize,
             height: imageSize,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(
-                  'assets/images/onboarding_room_on.png',
-                  fit: BoxFit.contain,
-                ),
-
-                if (!_isOn)
-                  Container(
-                    alignment: Alignment.center,
-                    color: Colors.black.withValues(alpha: 0.18),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.roomOffOverlay,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'OFF',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            child: Image.asset(
+              'assets/images/onboarding_room_on.png',
+              fit: BoxFit.contain,
             ),
           );
         },
@@ -251,7 +188,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           width: double.infinity,
           height: 53,
           textStyle: AppTextStyles.head3.copyWith(fontWeight: FontWeight.w400),
-          onPressed: _goToLogin,
+          onPressed: () => context.go(AppRoutes.login),
         ),
       ],
     );

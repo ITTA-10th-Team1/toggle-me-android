@@ -32,16 +32,24 @@ class ImageAnalysisResult {
   }
 }
 
+class FurnitureCandidate {
+  const FurnitureCandidate(this.typeId, this.tags, this.queries);
+  final int typeId;
+  final List<String> tags, queries;
+}
+
 class ImageAnalysisStatus {
   const ImageAnalysisStatus({
     required this.status,
     this.tags = const [],
     this.searchQueries = const [],
+    this.candidates = const [],
   });
 
   final String status;
   final List<String> tags;
   final List<String> searchQueries;
+  final List<FurnitureCandidate> candidates;
 
   factory ImageAnalysisStatus.fromJson(Map<String, dynamic> json) {
     final result = json['result'] as Map<String, dynamic>?;
@@ -50,6 +58,19 @@ class ImageAnalysisStatus {
     final rawSearchQueries = result?['searchQueries'] as List<dynamic>? ?? [];
 
     return ImageAnalysisStatus(
+      candidates: [
+        for (final candidate in (result?['candidates'] as List? ?? const []))
+          if (candidate is Map && candidate['furnitureTypeId'] is num)
+            FurnitureCandidate(
+              (candidate['furnitureTypeId'] as num).toInt(),
+              (candidate['tags'] as List? ?? const [])
+                  .whereType<String>()
+                  .toList(),
+              (candidate['searchQueries'] as List? ?? const [])
+                  .whereType<String>()
+                  .toList(),
+            ),
+      ],
       status: json['status'] as String? ?? 'FAILED',
       tags: rawTags.map((tag) => tag.toString()).toList(),
       searchQueries: rawSearchQueries.map((query) => query.toString()).toList(),

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:toggle_me/app/router/app_router.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
+import 'package:toggle_me/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:toggle_me/features/auth/presentation/login_screen.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/primary_button.dart';
 import 'package:toggle_me/features/auth/data/auth_service.dart';
@@ -63,6 +64,29 @@ void main() {
       appRouter.routeInformationProvider.value.uri.path,
       AppRoutes.onboarding,
     );
+  });
+
+  testWidgets('onboarding opens login without device storage', (tester) async {
+    final router = GoRouter(
+      initialLocation: AppRoutes.onboarding,
+      routes: [
+        GoRoute(
+          path: AppRoutes.onboarding,
+          builder: (_, _) => const OnboardingScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.login,
+          builder: (_, _) => const Scaffold(body: Text('login-flow-target')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    final login = find.text('로그인');
+    await tester.ensureVisible(login);
+    await tester.tap(login);
+    await tester.pumpAndSettle();
+    expect(find.text('login-flow-target'), findsOneWidget);
   });
 
   testWidgets(

@@ -29,6 +29,7 @@ Future<void> _openDialog(
   required List<String> tags,
   String? nickname,
   TasteShareService? service,
+  VoidCallback? onRecord,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -38,6 +39,7 @@ Future<void> _openDialog(
             onPressed: () => showShareTasteDialog(
               context,
               tags: tags,
+              onRecord: onRecord ?? () {},
               nickname: nickname,
               service: service ?? _FakeShareService(),
             ),
@@ -77,7 +79,7 @@ void main() {
   });
 
   testWidgets('[공유하기]와 [내 방으로]는 같은 줄에 있다', (tester) async {
-    await _openDialog(tester, tags: ['데님']);
+    await _openDialog(tester, tags: _fiveTags);
 
     final share = tester.getCenter(find.text('공유하기'));
     final home = tester.getCenter(find.text('내 방으로'));
@@ -86,13 +88,13 @@ void main() {
   });
 
   testWidgets('닉네임이 있으면 OO님의 취향, 없으면 나의 취향', (tester) async {
-    await _openDialog(tester, tags: ['데님'], nickname: '토글러');
+    await _openDialog(tester, tags: _fiveTags, nickname: '토글러');
     expect(find.text('토글러님의 취향'), findsOneWidget);
 
     await tester.tap(find.text('내 방으로'));
     await tester.pumpAndSettle();
 
-    await _openDialog(tester, tags: ['데님']);
+    await _openDialog(tester, tags: _fiveTags);
     expect(find.text('나의 취향'), findsOneWidget);
   });
 
@@ -103,28 +105,20 @@ void main() {
     expect(find.text('#f'), findsNothing);
   });
 
-  for (final count in [0, 4]) {
-    testWidgets('태그가 $count개면 "부족해요" 안내가 보이고 [공유하기]가 꺼진다', (tester) async {
+  for (final count in [0, 3, 4]) {
+    testWidgets('태그가 $count개면 현재 개수와 필요한 개수를 안내한다', (tester) async {
       await _openDialog(tester, tags: _fiveTags.take(count).toList());
 
-      expect(find.text('아직 태그가 부족해서 볼 수 없어요.'), findsOneWidget);
-      expect(find.text('태그가 5개 모이면 공유할 수 있어요.'), findsOneWidget);
-      expect(find.textContaining('#'), findsNothing); // 태그는 안 보여줌
-      final button = tester.widget<ElevatedButton>(
-        find.ancestor(
-          of: find.text('공유하기'),
-          matching: find.byType(ElevatedButton),
-        ),
-      );
-      expect(button.onPressed, isNull);
+      expect(find.text('해시태그가 조금 더 필요해요'), findsOneWidget);
+      expect(find.text('지금 $count개 · ${5 - count}개만 더 모으면 돼요'), findsOneWidget);
+      expect(find.text('#'), findsNWidgets(5));
+      expect(find.text('공유하기'), findsNothing);
     });
   }
 
-  testWidgets('팝업 크기는 태그 수와 안내 문구에 상관없이 같다', (tester) async {
+  testWidgets('공유 카드 팝업 크기는 태그 수와 복사 안내에 상관없이 같다', (tester) async {
     final sizes = <Size>[];
     for (final tags in [
-      <String>[],
-      ['데님'],
       _fiveTags,
       [..._fiveTags, '추가'],
     ]) {
@@ -203,11 +197,27 @@ void main() {
   });
 
   testWidgets('[내 방으로]는 팝업을 닫는다', (tester) async {
-    await _openDialog(tester, tags: ['데님']);
+    await _openDialog(tester, tags: _fiveTags);
     await tester.tap(find.text('내 방으로'));
     await tester.pumpAndSettle();
 
     expect(find.text('내 방으로'), findsNothing);
+  });
+
+  testWidgets('태그 안내에서 닫기와 기록하기가 각 동작에 연결된다', (tester) async {
+    var recordings = 0;
+    await _openDialog(tester, tags: [], onRecord: () => recordings++);
+    await tester.tap(find.text('닫기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(recordings, 0);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기록하러 가기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(recordings, 1);
   });
 
   test('공유 글: 제목, 해시태그 한 줄 (링크 설정이 없으면 링크 줄은 빠짐)', () {

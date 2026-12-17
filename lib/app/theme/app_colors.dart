@@ -31,6 +31,7 @@ abstract final class AppColors {
   static const Color inputBackground = Color(0xFFF5F5F5);
 
   // Room
+  static const Color roomSky = Color(0xFFD0EBFF);
   static const Color roomBackground = Color(0xFFFFFAF1);
   static const Color surfaceMuted = Color(0xFFF8F0E5);
   static const Color textMuted = toggleOff;

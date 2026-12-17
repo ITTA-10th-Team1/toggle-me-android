@@ -1,0 +1,128 @@
+{
+  "modelAsset": "assets/models/toggleme_room.glb",
+  "modelSha256": "12ab20cb0511f3d3e13a58d72aac6b392ccb0005cdb2c32be64c66e265757fad",
+  "sourceGlbSha256": "5a06d490734576455dd606511e830f5e680a452446a5e0a02bf74d035d78d519",
+  "coordinateSystem": "glTF 2.0, right-handed, Y up. Rotations are quaternions in x, y, z, w order.",
+  "roomFurniture": [
+    {
+      "furnitureTypeCode": "mirror",
+      "label": "거울",
+      "objectNodeName": "stand",
+      "position": {
+        "x": -1.8110523223876953,
+        "y": 0.37093812227249146,
+        "z": 1.90090811252594
+      },
+      "rotationQuaternion": {
+        "x": 0.5865176916122437,
+        "y": 0.39496469497680664,
+        "z": -0.5865176320075989,
+        "w": 0.39496466517448425
+      },
+      "scale": {
+        "x": 0.7823610901832581,
+        "y": 0.7823609709739685,
+        "z": 0.7823609709739685
+      },
+      "renderOrder": 1,
+      "hidden": false
+    },
+    {
+      "furnitureTypeCode": "fridge",
+      "label": "냉장고",
+      "objectNodeName": "body",
+      "position": {
+        "x": -0.21434009075164795,
+        "y": 1.145998239517212,
+        "z": -1.5000200271606445
+      },
+      "rotationQuaternion": {
+        "x": 0,
+        "y": -0.7071061730384827,
+        "z": 0,
+        "w": 0.707107424736023
+      },
+      "scale": {
+        "x": 0.7806870937347412,
+        "y": 0.7806870937347412,
+        "z": 0.7806870937347412
+      },
+      "renderOrder": 2,
+      "hidden": false
+    },
+    {
+      "furnitureTypeCode": "desk",
+      "label": "책상",
+      "objectNodeName": "desk",
+      "position": {
+        "x": -1.56668221950531,
+        "y": 0.3817214369773865,
+        "z": 0.5421517491340637
+      },
+      "rotationQuaternion": {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "w": 1
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "renderOrder": 3,
+      "hidden": false
+    },
+    {
+      "furnitureTypeCode": "vanity",
+      "label": "화장대",
+      "objectNodeName": "vanity",
+      "position": {
+        "x": -1.5911041498184204,
+        "y": 0.3847663998603821,
+        "z": -1.1140766143798828
+      },
+      "rotationQuaternion": {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "w": 1
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "renderOrder": 4,
+      "hidden": false
+    },
+    {
+      "furnitureTypeCode": "tv",
+      "label": "TV",
+      "objectNodeName": "tv",
+      "position": {
+        "x": 1.075451135635376,
+        "y": 0.4235686659812927,
+        "z": -1.5384706258773804
+      },
+      "rotationQuaternion": {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "w": 1
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "renderOrder": 5,
+      "hidden": false
+    }
+  ],
+  "backendNotes": [
+    "Use actual catalog and variant IDs. vanity and tv are the proposed type codes. The desk accepts the existing bookshelf type only when its variant node is desk.",
+    "Register one active default variant per new furniture type and use the listed objectNodeName values.",
+    "Update existing floor 1 default placements to the new layout and add missing active furniture without resetting existing visibility or user-customized placements."
+  ]
+}

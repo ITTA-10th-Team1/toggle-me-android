@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../data/taste_share_service.dart';
+import 'share_tag_progress_dialog.dart';
 
 /// 공유하기 팝업을 띄워요. (이슈 #38)
 /// [tags]는 내가 등록한 취향 태그예요. '#' 없이 글자만 넘겨요. (예: ['데님', '빵'])
@@ -11,10 +12,22 @@ import '../../data/taste_share_service.dart';
 Future<void> showShareTasteDialog(
   BuildContext context, {
   required List<String> tags,
+  required VoidCallback onRecord,
   String? nickname,
   TasteShareService? service,
-}) {
-  return showDialog<void>(
+}) async {
+  if (tags.length < ShareTasteDialog.requiredTags) {
+    final record = await showDialog<bool>(
+      context: context,
+      builder: (_) => ShareTagProgressDialog(
+        tagCount: tags.length,
+        requiredTags: ShareTasteDialog.requiredTags,
+      ),
+    );
+    if (record == true && context.mounted) onRecord();
+    return;
+  }
+  await showDialog<void>(
     context: context,
     builder: (_) =>
         ShareTasteDialog(tags: tags, nickname: nickname, service: service),
@@ -36,8 +49,7 @@ class ShareTasteDialog extends StatefulWidget {
   /// 안 넣으면 실제 공유 서비스(카카오 SDK + 클립보드)를 써요.
   final TasteShareService? service;
 
-  /// 필요한 태그 수. 이보다 적으면 '태그가 부족해요' 안내를 보여주고,
-  /// 많으면 앞에서부터 이만큼만 카드에 보여줘요.
+  /// 공유에 필요한 태그 수이자 카드에 표시하는 태그 수.
   static const requiredTags = 5;
 
   /// 팝업 크기가 내용에 따라 바뀌지 않게 고정한 높이
@@ -172,10 +184,7 @@ class _ShareTasteDialogState extends State<ShareTasteDialog> {
           ),
           child: _TasteCard(
             title: _title,
-            // 5개가 안 되면 null → 카드에 '태그가 부족해요' 안내
-            tags: _hasEnoughTags
-                ? widget.tags.take(ShareTasteDialog.requiredTags).toList()
-                : null,
+            tags: widget.tags.take(ShareTasteDialog.requiredTags).toList(),
           ),
         ),
       ),
@@ -217,12 +226,10 @@ class _TasteCard extends StatelessWidget {
 
   final String title;
 
-  /// null이면 태그가 부족하다는 안내를 보여줘요.
-  final List<String>? tags;
+  final List<String> tags;
 
   @override
   Widget build(BuildContext context) {
-    final tags = this.tags;
     return Container(
       width: double.infinity,
       height: ShareTasteDialog.cardHeight,
@@ -247,45 +254,9 @@ class _TasteCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: tags == null
-                ? const _NotEnoughTags()
+            child: tags.isEmpty
+                ? const SizedBox.shrink()
                 : _StickerTags(tags: tags),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 태그가 5개보다 적을 때 카드 안에 보여주는 안내
-class _NotEnoughTags extends StatelessWidget {
-  const _NotEnoughTags();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '아직 태그가 부족해서 볼 수 없어요.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.4,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          SizedBox(height: 8),
-          Text(
-            '태그가 ${ShareTasteDialog.requiredTags}개 모이면 공유할 수 있어요.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              letterSpacing: -0.35,
-              color: AppColors.textSecondary,
-            ),
           ),
         ],
       ),
