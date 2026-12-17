@@ -35,6 +35,7 @@ class _RecordingAdapter implements HttpClientAdapter {
   final String body;
 
   String? path;
+  Map<String, dynamic>? query;
   Map<String, dynamic>? sentBody;
 
   @override
@@ -44,10 +45,11 @@ class _RecordingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     path = options.path;
+    query = options.queryParameters;
     final data = options.data;
-    sentBody = data is Map<String, dynamic>
-        ? data
-        : jsonDecode(data as String) as Map<String, dynamic>;
+    sentBody = data is String
+        ? jsonDecode(data) as Map<String, dynamic>
+        : data as Map<String, dynamic>?; // GET 요청은 본문이 없어요.
     return ResponseBody.fromString(
       body,
       statusCode,
@@ -77,19 +79,14 @@ class _RecordingAdapter implements HttpClientAdapter {
   );
 }
 
-final _request = SignupRequest(
-  profile: SignupProfile(
-    nickname: '토글러',
-    gender: Gender.female,
-    birthDate: DateTime(2000),
-  ),
-  account: const SignupAccount(
-    loginId: 'toggle01',
-    password: 'abcd123!',
-    email: 'toggle01@example.com',
-    emailVerificationToken: 'token-abc',
-  ),
+const _request = SignupRequest(
+  nickname: '토글러',
+  loginId: 'toggle01',
+  password: 'abcd123!',
+  email: 'toggle01@example.com',
+  emailVerificationToken: 'token-abc',
 );
+
 void main() {
   test('인증 코드 발송: 204(본문 없음)이면 성공, 이메일을 보낸다', () async {
     final (service, adapter) = _service(204);
@@ -198,10 +195,18 @@ void main() {
     );
   });
 
-  test('아이디 중복확인 API가 없어서 형식 확인만 한다', () async {
-    final (service, adapter) = _service(200, {});
+  test('아이디 중복확인: 서버가 알려준 대로 사용 가능 / 사용 중', () async {
+    final (free, adapter) = _service(200, {'available': true});
+    expect(await free.checkLoginId('toggle01'), LoginIdCheck.available);
+    expect(adapter.path, '/api/v1/auth/login-id-availability');
+    expect(adapter.query, {'loginId': 'toggle01'});
 
-    expect(await service.checkLoginId('toggle01'), LoginIdCheck.formatOnly);
-    expect(adapter.path, isNull); // 서버에 요청하지 않음
+    final (used, _) = _service(200, {'available': false});
+    expect(await used.checkLoginId('toggle01'), LoginIdCheck.taken);
+  });
+
+  test('아이디 중복확인: 응답이 이상하면 사용 가능으로 치지 않고 오류', () async {
+    final (service, _) = _service(200, {});
+    expect(service.checkLoginId('toggle01'), throwsA(isA<AuthException>()));
   });
 }

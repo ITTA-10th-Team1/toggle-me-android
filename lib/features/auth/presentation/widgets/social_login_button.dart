@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import 'login_style.dart';
 
-/// 카카오 / 네이버 / 구글 동그라미 버튼.
-/// 카카오는 이미지 버튼, 네이버·구글은 이미지가 없어서 임시로 글자를 넣었어요.
-/// 이미지를 받으면 카카오처럼 Image.asset(...)으로 바꾸면 돼요.
-enum SocialType { kakao, naver, google }
+/// 카카오 / 구글 / 네이버 동그라미 버튼. 크기는 모두 54x54.
+/// 네이버는 아직 화면에 안 보여서(이미지도 없음) 임시로 글자를 넣었어요.
+enum SocialType {
+  kakao('카카오 로그인'),
+  google('구글 로그인'),
+  naver('네이버 로그인');
+
+  const SocialType(this.label);
+
+  /// 화면 읽기 프로그램이 읽어주는 이름
+  final String label;
+}
 
 class SocialLoginButton extends StatelessWidget {
   const SocialLoginButton({
@@ -17,74 +27,51 @@ class SocialLoginButton extends StatelessWidget {
   final SocialType type;
   final VoidCallback onPressed;
 
+  static const _size = LoginStyle.socialButtonSize;
+
   @override
   Widget build(BuildContext context) {
-    // 카카오는 디자인 이미지(배경+아이콘 포함)를 그대로 써요. 피그마 기준 54x54 (이슈 #38).
-    if (type == SocialType.kakao) {
-      return InkWell(
-        onTap: onPressed,
-        customBorder: const CircleBorder(),
-        child: Image.asset(
-          'assets/images/img_login_kakao.png',
-          width: 54,
-          height: 54,
-          semanticLabel: '카카오 로그인',
-        ),
-      );
-    }
-
     return InkWell(
       onTap: onPressed,
       customBorder: const CircleBorder(),
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: _backgroundColor,
-          border: type == SocialType.google
-              ? Border.all(color: AppColors.border)
-              : null,
+      child: switch (type) {
+        // 카카오는 디자인 이미지에 배경과 아이콘이 모두 들어 있어요.
+        SocialType.kakao => Image.asset(
+          'assets/images/img_login_kakao.png',
+          width: _size,
+          height: _size,
+          semanticLabel: type.label,
         ),
-        alignment: Alignment.center,
-        child: _icon,
-      ),
+        SocialType.google => _circle(
+          color: AppColors.fieldBackground,
+          child: SvgPicture.asset(
+            'assets/images/img_login_google.svg',
+            width: 28,
+            height: 28,
+            semanticsLabel: type.label,
+          ),
+        ),
+        SocialType.naver => _circle(
+          color: AppColors.naver,
+          child: Text(
+            'N',
+            semanticsLabel: type.label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      },
     );
   }
 
-  Color get _backgroundColor {
-    switch (type) {
-      case SocialType.kakao:
-        return AppColors.kakao;
-      case SocialType.naver:
-        return AppColors.naver;
-      case SocialType.google:
-        return Colors.white;
-    }
-  }
-
-  Widget get _icon {
-    switch (type) {
-      case SocialType.kakao:
-        return const Icon(Icons.chat_bubble, color: Colors.black87, size: 20);
-      case SocialType.naver:
-        return const Text(
-          'N',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w900,
-          ),
-        );
-      case SocialType.google:
-        return const Text(
-          'G',
-          style: TextStyle(
-            color: AppColors.google,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-          ),
-        );
-    }
-  }
+  Widget _circle({required Color color, required Widget child}) => Container(
+    width: _size,
+    height: _size,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+    alignment: Alignment.center,
+    child: child,
+  );
 }

@@ -4,6 +4,7 @@ import 'package:toggle_me/features/auth/presentation/login_screen.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/login_style.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/login_text_field.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/primary_button.dart';
+import 'package:toggle_me/features/auth/presentation/widgets/social_login_button.dart';
 
 /// 화면 전체가 스크롤 없이 보이도록 세로로 긴 화면에서 로그인 화면을 띄워요.
 Future<void> _pumpLogin(WidgetTester tester) async {
@@ -161,6 +162,32 @@ void main() {
         find.descendant(of: loginButton, matching: find.byType(RichText)),
       );
       expect(label.text.style!.color, Colors.white);
+    });
+  });
+
+  group('카카오·구글 버튼', () {
+    testWidgets('카카오와 구글이 나란히 같은 크기로 보이고, 네이버는 안 보인다', (tester) async {
+      await _pumpLogin(tester);
+
+      final buttons = find.byType(SocialLoginButton);
+      expect(buttons, findsNWidgets(2));
+      final kakao = tester.getRect(buttons.at(0));
+      final google = tester.getRect(buttons.at(1));
+      expect(
+        tester.widget<SocialLoginButton>(buttons.at(1)).type.label,
+        '구글 로그인',
+      );
+      expect(google.size, const Size(54, 54));
+      expect(google.top, kakao.top);
+      expect(google.left - kakao.right, LoginStyle.socialGap);
+    });
+
+    testWidgets('클라이언트 ID가 없으면 앱이 꺼지지 않고 안내를 보여준다', (tester) async {
+      await _pumpLogin(tester);
+      await tester.tap(find.byType(SocialLoginButton).at(1));
+      await tester.pump();
+      expect(find.textContaining('구글 클라이언트 ID가 설정되지 않았어요.'), findsOneWidget);
+      await tester.pumpAndSettle();
     });
   });
 

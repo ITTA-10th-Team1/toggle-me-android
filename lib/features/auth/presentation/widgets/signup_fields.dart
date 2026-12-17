@@ -5,7 +5,7 @@ import '../../../../app/theme/app_colors.dart';
 import 'signup_style.dart';
 
 /// 회원가입 화면에서 쓰는 작은 부품들 (이슈 #44)
-/// 제목, 설명 문구, 입력칸, 입력칸 안 버튼, 성별 선택 버튼
+/// 제목, 설명 문구, 입력칸, 입력칸 안 버튼, 조건 체크리스트
 
 /// 제목 + 필수 표시(*). 입력칸 글자와 같은 위치에서 시작해요.
 class SignupLabel extends StatelessWidget {
@@ -210,7 +210,10 @@ class SignupInlineButton extends StatelessWidget {
           ),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          minimumSize: const Size(0, SignupStyle.controlHeight),
+          minimumSize: const Size(
+            SignupStyle.inlineButtonWidth,
+            SignupStyle.controlHeight,
+          ),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: SignupStyle.inlineButton,
         ),
@@ -224,53 +227,6 @@ class SignupInlineButton extends StatelessWidget {
                 ),
               )
             : Text(label),
-      ),
-    );
-  }
-}
-
-/// 성별 같은 선택 버튼 (높이 53, 양옆 둥근 모양)
-/// - 선택 안 함: 회색 바탕, 회색 글자
-/// - 선택함: 흰 바탕, 검정 테두리, 검정 글자 (피그마 '선택했을 때')
-class SignupChoiceButton extends StatelessWidget {
-  const SignupChoiceButton({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppColors.white : SignupStyle.fieldBackground,
-        shape: StadiumBorder(
-          side: selected
-              ? const BorderSide(color: AppColors.authBlack)
-              : BorderSide.none,
-        ),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            height: SignupStyle.controlHeight,
-            child: Center(
-              child: Text(
-                label,
-                style: SignupStyle.choice.copyWith(
-                  color: selected ? AppColors.textPrimary : null,
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

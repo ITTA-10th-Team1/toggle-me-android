@@ -18,7 +18,7 @@ abstract final class LoginStyle {
   static const backIconSize = 36.0;
   static const logoWidth = 250.0;
   static const logoHeight = 49.0;
-  static const kakaoButtonSize = 54.0;
+  static const socialButtonSize = 54.0;
 
   /// 아이디·비밀번호 입력창과 로그인 버튼 높이
   static const controlHeight = 53.0;
@@ -27,6 +27,19 @@ abstract final class LoginStyle {
   static const fieldLineHeight = 22.0;
 
   // ───────── 여백 ─────────
+
+  // TODO(design): 아래 4개는 시안 그림에서 잰 값이에요. 피그마 수치를 받으면 맞추기
+  /// 화면 양옆 → 입력창·버튼 (회원가입 화면과 같은 값)
+  static const screenPadding = 12.0;
+
+  /// 입력창 왼쪽 끝 → 로고·소개 문구
+  static const headerInset = 16.0;
+
+  /// '아이디·비밀번호 찾기' → 입력창 오른쪽 끝
+  static const findInset = 12.0;
+
+  /// 카카오 버튼과 구글 버튼 사이
+  static const socialGap = 14.0;
 
   static const backToLogo = 45.0;
   static const logoToIntro = 16.0;

@@ -12,27 +12,29 @@ import 'primary_button.dart';
 import 'signup_fields.dart';
 import 'signup_style.dart';
 
-/// 회원가입 2단계: 아이디, 비밀번호, 이메일 인증 (피그마 Android_앱 내 회원가입2)
-/// - 아이디 중복확인, 비밀번호 일치, 이메일 인증을 모두 마치면 [가입 완료하기]가 켜져요.
+/// 회원가입 입력 화면: 닉네임, 아이디, 비밀번호, 이메일 인증 (피그마 '회원가입 (한 화면)')
+/// - 닉네임, 아이디 중복확인, 비밀번호 일치, 이메일 인증을 모두 마치면 [가입 완료하기]가 켜져요.
 /// - 누르면 [onSubmit]으로 입력값을 넘기고, 끝날 때까지 로딩을 보여줘요.
-class SignupAccountStep extends StatefulWidget {
-  const SignupAccountStep({
-    super.key,
-    required this.service,
-    required this.onSubmit,
-  });
+class SignupForm extends StatefulWidget {
+  const SignupForm({super.key, required this.service, required this.onSubmit});
 
   final SignupService service;
-  final Future<void> Function(SignupAccount account) onSubmit;
+  final Future<void> Function(SignupRequest request) onSubmit;
 
-  /// 인증번호 입력 제한 시간
+  /// 인증번호 입력 제한 시간 (서버 유효시간과 같은 10분. 시안의 03:00은 예시로 봐요)
   static const codeTimeLimit = Duration(minutes: 10);
 
   @override
-  State<SignupAccountStep> createState() => _SignupAccountStepState();
+  State<SignupForm> createState() => _SignupFormState();
 }
 
-class _SignupAccountStepState extends State<SignupAccountStep> {
+class _SignupFormState extends State<SignupForm> {
+  /// 닉네임: 한글, 영문, 숫자 2~10자
+  static final _nicknamePattern = RegExp(r'^[가-힣a-zA-Z0-9]{2,10}$');
+
+  /// 입력 중에는 한글 자음·모음(ㄱ, ㅏ)도 잠깐 생겨서 함께 허용해요.
+  static final _nicknameChars = RegExp(r'[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9]');
+
   /// 아이디: 영문 소문자, 숫자 4~12자
   static final _idPattern = RegExp(r'^[a-z0-9]{4,12}$');
 
@@ -43,6 +45,7 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
 
   static const emailFormatError = '알맞은 이메일 형식이 아니에요.';
 
+  final _nicknameController = TextEditingController();
   final _idController = TextEditingController();
   final _passwordController = TextEditingController();
   final _passwordConfirmController = TextEditingController();
@@ -87,10 +90,12 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
 
   bool _submitting = false;
 
+  String get _nickname => _nicknameController.text;
   String get _id => _idController.text;
   String get _password => _passwordController.text;
   String get _email => _emailController.text.trim();
 
+  bool get _nicknameValid => _nicknamePattern.hasMatch(_nickname);
   bool get _idValid => _idPattern.hasMatch(_id);
   bool get _passwordValid => _passwordPattern.hasMatch(_password);
   bool get _passwordMatches => _passwordConfirmController.text == _password;
@@ -110,9 +115,8 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
   /// 이메일 인증 요청·확인 응답을 기다리는 중
   bool get _waitingEmail => _sendingCode || _verifying;
 
-  /// 중복확인을 통과했는지 (서버에 확인 API가 없으면 형식 확인만으로 통과)
-  bool get _idChecked =>
-      _idCheck == LoginIdCheck.available || _idCheck == LoginIdCheck.formatOnly;
+  /// 중복확인을 통과했는지
+  bool get _idChecked => _idCheck == LoginIdCheck.available;
 
   bool get _canRequestCode => _emailValid && !_emailVerified && !_waitingEmail;
 
@@ -124,6 +128,7 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
       _codeController.text.length == 6;
 
   bool get _canSubmit =>
+      _nicknameValid &&
       _idChecked &&
       _passwordValid &&
       _passwordMatches &&
@@ -137,7 +142,11 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
     _emailController.addListener(_onEmailChanged);
     _codeController.addListener(_onCodeChanged);
     // 나머지 칸은 입력할 때마다 다시 그려서 버튼·안내 색을 갱신해요.
-    for (final c in [_passwordController, _passwordConfirmController]) {
+    for (final c in [
+      _nicknameController,
+      _passwordController,
+      _passwordConfirmController,
+    ]) {
       c.addListener(_refresh);
     }
     // 비밀번호 칸을 벗어나면 못 맞춘 조건을 빨간색으로 바꿔요.
@@ -155,6 +164,7 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
   void dispose() {
     _timer?.cancel();
     for (final c in [
+      _nicknameController,
       _idController,
       _passwordController,
       _passwordConfirmController,
@@ -261,7 +271,7 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
 
   void _startTimer() {
     _timer?.cancel();
-    _remaining = SignupAccountStep.codeTimeLimit;
+    _remaining = SignupForm.codeTimeLimit;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       setState(() {
         _remaining -= const Duration(seconds: 1);
@@ -334,7 +344,8 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
     setState(() => _submitting = true);
     try {
       await widget.onSubmit(
-        SignupAccount(
+        SignupRequest(
+          nickname: _nickname,
           loginId: _id,
           password: _password,
           email: _sentEmail!,
@@ -355,7 +366,7 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
     if (!mounted) return;
     switch (e.code) {
       case AuthErrorCode.loginIdAlreadyExists:
-        // 중복확인 API가 없어서 가입할 때 처음 알게 될 수 있어요.
+        // 중복확인한 뒤에 다른 사람이 먼저 그 아이디로 가입한 경우예요.
         setState(() {
           _checkedId = _id;
           _idCheck = LoginIdCheck.taken;
@@ -416,6 +427,8 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                ..._buildNicknameSection(),
+                const SizedBox(height: SignupStyle.sectionGap),
                 ..._buildIdSection(),
                 const SizedBox(height: SignupStyle.sectionGap),
                 ..._buildPasswordSection(),
@@ -442,13 +455,33 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
     );
   }
 
+  List<Widget> _buildNicknameSection() {
+    final showError = _nickname.isNotEmpty && !_nicknameValid;
+
+    return [
+      const SignupLabel('닉네임'),
+      const SizedBox(height: SignupStyle.labelToField),
+      SignupTextField(
+        controller: _nicknameController,
+        hintText: '닉네임을 입력해주세요',
+        textInputAction: TextInputAction.next,
+        onSubmitted: (_) => _idFocus.requestFocus(),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(_nicknameChars),
+          LengthLimitingTextInputFormatter(10),
+        ],
+      ),
+      const SizedBox(height: SignupStyle.fieldToHelper),
+      SignupHelper(
+        '한글, 영문, 숫자 2~10자',
+        color: showError ? SignupStyle.error : null,
+      ),
+    ];
+  }
+
   List<Widget> _buildIdSection() {
     final (String text, Color? color) = switch (_idCheck) {
       LoginIdCheck.available => ('사용할 수 있는 아이디예요.', SignupStyle.success),
-      LoginIdCheck.formatOnly => (
-        '사용할 수 있는 형식이에요. 중복 여부는 가입할 때 확인해요.',
-        SignupStyle.success,
-      ),
       LoginIdCheck.taken => ('이미 사용 중인 아이디예요.', SignupStyle.error),
       null => (
         '영문 소문자, 숫자 조합 4~12자',
@@ -505,17 +538,21 @@ class _SignupAccountStepState extends State<SignupAccountStep> {
         ],
       ),
       const SizedBox(height: SignupStyle.fieldToHelper),
-      SignupChecklist(
-        items: [
-          ('영문', RegExp(r'[A-Za-z]').hasMatch(_password)),
-          ('숫자', RegExp(r'\d').hasMatch(_password)),
-          ('특수문자', RegExp(r'[^A-Za-z0-9\s]').hasMatch(_password)),
-          ('8~16자', _password.length >= 8 && _password.length <= 16),
-        ],
-        // 입력하는 동안은 회색, 칸을 벗어났는데 못 맞춘 조건은 빨간색
-        showUnmetAsError: _password.isNotEmpty && !_passwordFocus.hasFocus,
-      ),
-      const SizedBox(height: SignupStyle.fieldToField),
+      // 처음에는 시안의 안내 문구, 입력을 시작하면 조건 체크 표시 (UT 피드백)
+      if (_password.isEmpty)
+        const SignupHelper('영문, 숫자, 특수문자 포함 8~16자')
+      else
+        SignupChecklist(
+          items: [
+            ('영문', RegExp(r'[A-Za-z]').hasMatch(_password)),
+            ('숫자', RegExp(r'\d').hasMatch(_password)),
+            ('특수문자', RegExp(r'[^A-Za-z0-9\s]').hasMatch(_password)),
+            ('8~16자', _password.length >= 8 && _password.length <= 16),
+          ],
+          // 입력하는 동안은 회색, 칸을 벗어났는데 못 맞춘 조건은 빨간색
+          showUnmetAsError: !_passwordFocus.hasFocus,
+        ),
+      const SizedBox(height: SignupStyle.helperToField),
       SignupTextField(
         controller: _passwordConfirmController,
         focusNode: _passwordConfirmFocus,
