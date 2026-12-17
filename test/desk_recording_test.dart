@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:toggle_me/core/network/member_api.dart';
 import 'package:toggle_me/features/auth/data/token_storage.dart';
@@ -64,6 +65,9 @@ class _RoomRepo extends RoomRepository {
 }
 
 class _Upload extends ItemUploadNotifier {
+  _Upload({this.succeeds = false});
+
+  final bool succeeds;
   int? submittedId;
   String? submittedVisibility;
   void ready() {
@@ -83,7 +87,7 @@ class _Upload extends ItemUploadNotifier {
   }) async {
     submittedId = furnitureTypeId;
     submittedVisibility = visibility;
-    return false;
+    return succeeds;
   }
 }
 
@@ -101,23 +105,31 @@ Future<void> selectDesk(WidgetTester tester, String name) async {
 }
 
 void main() {
-  test('server bookshelf desk normalizes placement while preserving actual ID', () {
-    final item = RoomFurniture.fromJson({
-      'furnitureTypeId': 3, 'furnitureTypeCode': 'bookshelf',
-      'objectNodeName': 'desk', 'hidden': false, 'variantId': 4,
-    });
-    expect(item.code, 'desk');
-    expect(item.scene['furnitureTypeCode'], 'desk');
-    expect(item.typeId, 3);
-    expect(item.scene['variantId'], 4);
-    expect(item.hidden, false);
-    final shelf = RoomFurniture.fromJson({
-      'furnitureTypeId': 9, 'furnitureTypeCode': 'bookshelf',
-      'objectNodeName': 'shelf', 'hidden': true,
-    });
-    expect(shelf.code, 'bookshelf');
-    expect(shelf.hidden, true);
-  });
+  test(
+    'server bookshelf desk normalizes placement while preserving actual ID',
+    () {
+      final item = RoomFurniture.fromJson({
+        'furnitureTypeId': 3,
+        'furnitureTypeCode': 'bookshelf',
+        'objectNodeName': 'desk',
+        'hidden': false,
+        'variantId': 4,
+      });
+      expect(item.code, 'desk');
+      expect(item.scene['furnitureTypeCode'], 'desk');
+      expect(item.typeId, 3);
+      expect(item.scene['variantId'], 4);
+      expect(item.hidden, false);
+      final shelf = RoomFurniture.fromJson({
+        'furnitureTypeId': 9,
+        'furnitureTypeCode': 'bookshelf',
+        'objectNodeName': 'shelf',
+        'hidden': true,
+      });
+      expect(shelf.code, 'bookshelf');
+      expect(shelf.hidden, true);
+    },
+  );
   test(
     'recording catalog uses actual placed IDs and excludes hidden furniture',
     () async {
@@ -142,7 +154,7 @@ void main() {
     );
     expect(await c.read(recordingFurnitureProvider.future), isEmpty);
   });
-  for (final choice in {'거울': 71, '냉장고': 82, '책상': 103}.entries) {
+  for (final choice in {'거울': 71, '냉장고': 82, '책상': 103, '상자': 126}.entries) {
     testWidgets(
       'record submission uses server furniture ID for ${choice.key}',
       (tester) async {
@@ -150,7 +162,12 @@ void main() {
         final c = ProviderContainer.test(
           overrides: [
             recordingFurnitureProvider.overrideWith(
-              (ref) async => {'mirror': 71, 'fridge': 82, 'desk': 103},
+              (ref) async => {
+                'mirror': 71,
+                'fridge': 82,
+                'desk': 103,
+                'box': 126,
+              },
             ),
             itemUploadProvider.overrideWith(() => upload),
           ],
@@ -176,6 +193,57 @@ void main() {
     );
   }
   testWidgets(
+    'successful recording returns the saved furniture ID to the room',
+    (tester) async {
+      final upload = _Upload(succeeds: true);
+      final container = ProviderContainer.test(
+        overrides: [
+          recordingFurnitureProvider.overrideWith(
+            (ref) async => {'mirror': 71, 'desk': 103},
+          ),
+          itemUploadProvider.overrideWith(() => upload),
+        ],
+      );
+      int? savedFurnitureId;
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  savedFurnitureId = await context.push<int>('/record');
+                },
+                child: const Text('Open recording'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/record',
+            builder: (context, state) => const ItemUploadScreen(),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('Open recording'));
+      await tester.pumpAndSettle();
+      await selectDesk(tester, '책상');
+      upload.ready();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('기록하기'));
+      await tester.tap(find.text('기록하기'));
+      await tester.pumpAndSettle();
+      expect(savedFurnitureId, 103);
+      expect(find.text('Open recording'), findsOneWidget);
+    },
+  );
+  testWidgets(
     'unregistered desk stays visible as a category but cannot submit a fake ID',
     (tester) async {
       final upload = _Upload();
@@ -199,35 +267,64 @@ void main() {
       expect(upload.submittedId, isNull);
     },
   );
-  test('desk model preserves original mirror/fridge placements and groups all desk parts', () {
+  test('all five room placements match the bundled root transforms', () {
     final bytes = File('assets/models/toggleme_room.glb').readAsBytesSync();
     final size = bytes.buffer.asByteData().getUint32(12, Endian.little);
     final glb = jsonDecode(utf8.decode(bytes.sublist(20, 20 + size))) as Map;
     final nodes = glb['nodes'] as List;
-    Map node(String name) =>
-        nodes.cast<Map>().firstWhere((n) => n['name'] == name);
+    final roots = (glb['scenes'][glb['scene']]['nodes'] as List).map(
+      (i) => nodes[i] as Map,
+    );
     final layout = jsonDecode(
-      File('docs/desk-backend-layout.json').readAsStringSync(),
+      File('docs/room-furniture-backend-layout.json').readAsStringSync(),
     ) as Map;
-    for (final name in ['stand', 'body']) {
-      final expected = layout['preservedNodes'][name];
-      expect(node(name)['translation'], expected['translation']);
-      expect(node(name)['rotation'], expected['rotation']);
-      expect(node(name)['scale'] ?? [1, 1, 1], expected['scale']);
+    final furniture = (layout['roomFurniture'] as List).cast<Map>();
+    expect(furniture.map((e) => e['furnitureTypeCode']), [
+      'mirror',
+      'fridge',
+      'desk',
+      'vanity',
+      'tv',
+    ]);
+    for (final item in furniture) {
+      final node = roots.singleWhere(
+        (n) => n['name'] == item['objectNodeName'],
+      );
+      expect(node['translation'], (item['position'] as Map).values.toList());
+      expect(
+        node['rotation'] ?? [0, 0, 0, 1],
+        (item['rotationQuaternion'] as Map).values.toList(),
+      );
+      expect(
+        node['scale'] ?? [1, 1, 1],
+        (item['scale'] as Map).values.toList(),
+      );
     }
-    expect(node('stand')['translation'], [
-      -1.3948961734771728,
-      0.38799723982810974,
-      1.667795181274414,
-    ]);
-    expect(node('body')['translation'], [
-      1.1741273403167725,
-      1.186818853020668,
-      -1.438000932456924,
-    ]);
-    final children = (node('desk')['children'] as List)
-        .map((i) => nodes[i]['name'])
-        .toSet();
-    expect(children, {'Chair assembly', 'Desk assembly', 'Desk assembly.001'});
+    final desk = roots.singleWhere((n) => n['name'] == 'desk');
+    expect((desk['children'] as List).map((i) => nodes[i]['name']).toSet(), {
+      'Chair assembly',
+      'Desk assembly',
+      'Desk assembly.001',
+    });
+    expect(
+      roots.singleWhere((n) => n['name'] == 'vanity')['children'],
+      hasLength(18),
+    );
+    expect(
+      roots.singleWhere((n) => n['name'] == 'tv')['children'],
+      hasLength(21),
+    );
+    expect(roots.map((n) => n['name']).toSet(), {
+      'wall',
+      'floor',
+      'Box',
+      'Plane.004',
+      'Plane.005',
+      'stand',
+      'body',
+      'desk',
+      'vanity',
+      'tv',
+    });
   });
 }

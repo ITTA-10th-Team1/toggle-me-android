@@ -1,44 +1,139 @@
-import '../../../core/network/request_error_message.dart';
-import '../../../core/widgets/room_navigation.dart';
-
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-
+import 'package:image_picker/image_picker.dart';
 import 'package:toggle_me/app/theme/app_colors.dart';
+import 'package:toggle_me/core/widgets/app_confirm_dialog.dart';
+import 'package:toggle_me/core/widgets/app_notice.dart';
 
+import '../../../core/network/request_error_message.dart';
+import '../../../core/widgets/room_navigation.dart';
+import '../../guide/presentation/tutorial_coach.dart';
+import '../../guide/presentation/tutorial_run.dart';
 import '../data/item_image_picker.dart';
+import 'item_report_bottom_sheet.dart';
 import 'providers/item_upload_provider.dart';
 
-import 'package:toggle_me/core/widgets/app_notice.dart';
-import 'package:toggle_me/core/widgets/app_confirm_dialog.dart';
-
-import 'item_report_bottom_sheet.dart';
-
 class ItemUploadScreen extends ConsumerStatefulWidget {
-  const ItemUploadScreen({super.key});
+  const ItemUploadScreen({super.key, this.tutorial, this.picker});
+  final ItemImagePicker? picker;
+  final TutorialRun? tutorial;
 
   @override
   ConsumerState<ItemUploadScreen> createState() => _ItemUploadScreenState();
 }
 
 class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
-  final ItemImagePicker _imagePicker = ItemImagePicker();
+  late final _imagePicker = widget.picker ?? ItemImagePicker();
   final TextEditingController _memoController = TextEditingController();
+
+  final _photo = GlobalKey(),
+      _row = GlobalKey(),
+      _memo = GlobalKey(),
+      _tags = GlobalKey(),
+      _save = GlobalKey();
+  final _horizontal = ScrollController();
+  int _step = 2;
+  int? _recommended;
+  bool get guided => widget.tutorial != null;
+
+  void _advance(int next) {
+    FocusScope.of(context).unfocus();
+    setState(() => _step = next);
+    if (_horizontal.hasClients && (next == 4 || next == 5)) {
+      final max = _horizontal.position.maxScrollExtent;
+      _horizontal.jumpTo(
+        next == 4 ? max : ((_selectedCategory ?? 0) * 98.0).clamp(0.0, max),
+      );
+    }
+  }
+
+  void _exit() {
+    if (ref.read(itemUploadProvider).isSubmitting) return;
+    widget.tutorial!.skipped = true;
+    popOrGoRoom(context);
+  }
+
+  CoachStep? _coach(ItemUploadState state) {
+    if (!guided) return null;
+    final busy = state.isUploading || state.isGeneratingTags;
+    final count = state.selectedTags.length;
+    final name = _recommended == null ? null : _categories[_recommended!].name;
+    final particle = name == '책상' || name == '거울' ? '을' : '를';
+    return switch (_step) {
+      2 => CoachStep(
+        2,
+        _photo,
+        busy ? '사진을 보고 어울리는 가구를 찾고 있어요.' : '먼저 사진을 올려요.\nAI가 어울리는 가구를 골라줄 거예요.',
+        emphasis: '사진',
+        blockTarget: busy,
+      ),
+      3 => CoachStep(
+        3,
+        _row,
+        name == null
+            ? '사진을 담을 가구를 직접 골라주세요.'
+            : 'AI가 사진을 보고 ‘$name’$particle 골랐어요.\n다른 가구를 눌러 바꿔도 돼요!',
+        action: '다음',
+        onNext: _selectedFurnitureTypeId == null ? null : () => _advance(4),
+      ),
+      4 => CoachStep(
+        4,
+        _row,
+        '어디에 담을지 애매한 취향은\n상자에 담으면 돼요.',
+        emphasis: '상자',
+        action: '다음',
+        onNext: () => _advance(5),
+        blockTarget: true,
+      ),
+      5 => CoachStep(
+        5,
+        _memo,
+        'AI가 태그를 만드는 동안\n짧게 메모를 남겨볼까요?',
+        emphasis: '메모',
+        above: true,
+        action: '다음',
+        onNext: () => _advance(6),
+      ),
+      6 => CoachStep(
+        6,
+        _tags,
+        busy
+            ? '태그를 만드는 중이에요.'
+            : state.recommendedTags.isEmpty
+            ? '추천 태그가 없어요.\n사진만 기록할 수 있어요.'
+            : '마음에 드는 태그를 모두 선택해주세요.\n여러 개 고를 수 있어요.',
+        emphasis: '모두 선택',
+        above: true,
+        action: '다음',
+        onNext: busy || (count == 0 && state.recommendedTags.isNotEmpty)
+            ? null
+            : () => _advance(7),
+      ),
+      7 => CoachStep(
+        7,
+        _save,
+        '이제 ‘기록하기’를 눌러주세요!',
+        emphasis: '‘기록하기’',
+        above: true,
+        blockTarget: state.isSubmitting,
+      ),
+      _ => null,
+    };
+  }
 
   int? _selectedCategory;
 
   final List<_CategoryItem> _categories = const [
-    _CategoryItem('화장대'),
     _CategoryItem(
       '거울',
       code: 'mirror',
       imagePath: 'assets/images/img_upload_mirror.png',
     ),
-    _CategoryItem('TV'),
+
     _CategoryItem(
       '냉장고',
       code: 'fridge',
@@ -49,8 +144,21 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       code: 'desk',
       imagePath: 'assets/images/img_upload_desk.svg',
     ),
-    _CategoryItem('TV'),
-    _CategoryItem('상자'),
+    _CategoryItem(
+      '화장대',
+      code: 'vanity',
+      imagePath: 'assets/room/raster/img_room_edit_vanity.webp',
+    ),
+    _CategoryItem(
+      'TV',
+      code: 'tv',
+      imagePath: 'assets/room/raster/img_room_edit_tv.webp',
+    ),
+    _CategoryItem(
+      '상자',
+      code: 'box',
+      imagePath: 'assets/room/raster/img_room_edit_box.png',
+    ),
   ];
 
   int? get _selectedFurnitureTypeId {
@@ -64,6 +172,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   @override
   void dispose() {
+    _horizontal.dispose();
     _memoController.dispose();
     super.dispose();
   }
@@ -104,7 +213,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   Future<void> _pickImage(ImageSource source) async {
     if (ref.read(itemUploadProvider).isSubmitting) return;
     final furnitureTypeId = _selectedFurnitureTypeId;
-    if (furnitureTypeId == null) {
+    if (!guided && furnitureTypeId == null) {
       _showMessage('카테고리를 먼저 선택해주세요.');
       return;
     }
@@ -113,14 +222,62 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           ? await _imagePicker.pickFromGallery()
           : await _imagePicker.pickFromCamera();
       if (!mounted || image == null) return;
+      Map<String, int>? available;
+      if (guided) {
+        available = await ref.read(recordingFurnitureProvider.future);
+        if (!mounted) return;
+        if (!_categories.any((c) => available!.containsKey(c.code))) {
+          _showMessage('먼저 방 편집에서 가구를 꺼내 주세요.');
+          return;
+        }
+      }
       await ref
           .read(itemUploadProvider.notifier)
-          .setImage(image, furnitureTypeId: furnitureTypeId);
+          .setImage(
+            image,
+            furnitureTypeId: furnitureTypeId,
+            skipAnalysis:
+                _selectedCategory != null &&
+                _categories[_selectedCategory!].code == 'box',
+          );
       if (!mounted) return;
       final state = ref.read(itemUploadProvider);
       if (state.errorMessage != null) _showMessage(state.errorMessage!);
+      if (guided) {
+        final notifier = ref.read(itemUploadProvider.notifier);
+        if (state.imageKey == null) {
+          notifier.removeImage();
+          return;
+        }
+        final id = notifier.firstAvailable(
+          available!.entries
+              .where((e) => _categories.any((c) => c.code == e.key))
+              .map((e) => e.value),
+        );
+        if (id != null) {
+          final index = _categories.indexWhere((c) => available![c.code] == id);
+          if (index >= 0) {
+            _recommended = _selectedCategory = index;
+            unawaited(
+              notifier.selectFurniture(
+                id,
+                skipAnalysis: _categories[index].code == 'box',
+              ),
+            );
+            if (_horizontal.hasClients) {
+              _horizontal.jumpTo(
+                (index * 98.0).clamp(0.0, _horizontal.position.maxScrollExtent),
+              );
+            }
+          }
+        }
+        _advance(3);
+      }
     } catch (error) {
-      if (mounted) _showMessage(requestErrorMessage(error));
+      if (mounted) {
+        if (guided) ref.invalidate(recordingFurnitureProvider);
+        _showMessage(requestErrorMessage(error));
+      }
     }
   }
 
@@ -134,6 +291,11 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     if (ref.read(itemUploadProvider).isSubmitting) return;
 
     final uploadState = ref.read(itemUploadProvider);
+
+    if (guided) {
+      if (await confirmTutorialExit(context) && mounted) _exit();
+      return;
+    }
 
     final hasContent =
         uploadState.selectedImage != null ||
@@ -161,6 +323,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   Future<void> _handleSubmit() async {
     final uploadState = ref.read(itemUploadProvider);
+    if (uploadState.isSubmitting || (guided && _step != 7)) return;
     final furnitureTypeId = _selectedFurnitureTypeId;
 
     if (_selectedCategory == null) {
@@ -209,8 +372,17 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         return;
       }
 
-      _showMessage('사진이 기록되었습니다.');
-      popOrGoRoom(context);
+      if (guided) {
+        widget.tutorial!
+          ..typeId = furnitureTypeId
+          ..furnitureCode = _categories[_selectedCategory!].code!
+          ..furnitureName = _categories[_selectedCategory!].name
+          ..photo = uploadState.selectedImageBytes
+          ..itemId = ref.read(itemUploadProvider.notifier).savedItemId;
+      } else {
+        _showMessage('사진이 기록되었습니다.');
+      }
+      popOrGoRoom(context, furnitureTypeId);
     } catch (e) {
       debugPrint('아이템 기록 실패 원인: $e');
 
@@ -268,32 +440,40 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         if (didPop) return;
         _showCancelDialog();
       },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(uploadState),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildCategorySection(uploadState),
-                      const SizedBox(height: 24),
-                      _buildImageArea(uploadState),
-                      const SizedBox(height: 24),
-                      _buildMemoSection(uploadState),
-                      const SizedBox(height: 24),
-                      _buildTagSection(uploadState),
-                      const SizedBox(height: 8),
-                    ],
+      child: TutorialCoach(
+        step: _coach(uploadState),
+        onExit: _exit,
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(uploadState),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: guided
+                        ? const EdgeInsets.fromLTRB(10, 12, 10, 16)
+                        : const EdgeInsets.fromLTRB(24, 14, 24, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildCategorySection(uploadState),
+                        const SizedBox(height: 24),
+                        _buildImageArea(uploadState),
+                        const SizedBox(height: 20),
+                        _buildMemoSection(uploadState),
+                        const SizedBox(height: 18),
+                        SizeChangedLayoutNotifier(
+                          child: _buildTagSection(uploadState),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              _buildBottomButtons(uploadState),
-            ],
+                _buildBottomButtons(uploadState),
+              ],
+            ),
           ),
         ),
       ),
@@ -301,6 +481,45 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   }
 
   Widget _buildHeader(ItemUploadState state) {
+    if (!guided) return _normalHeader(state);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+      child: Row(
+        children: [
+          Material(
+            color: AppColors.darkIvory,
+            shape: const CircleBorder(),
+            child: SizedBox(
+              width: 46,
+              height: 46,
+              child: IconButton(
+                onPressed: state.isSubmitting ? null : _showCancelDialog,
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close, size: 21, color: AppColors.black),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              '어떤 취향을 기록할까요?',
+              style: TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                height: 26 / 22,
+                letterSpacing: -0.55,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _normalHeader(ItemUploadState state) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: Row(
@@ -342,10 +561,15 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     final imageBytes = state.selectedImageBytes;
 
     return GestureDetector(
+      key: _photo,
       onTap: image == null ? _showImagePicker : null,
       child: Container(
         width: double.infinity,
-        height: image == null ? 181 : null,
+        height: guided
+            ? 198
+            : image == null
+            ? 181
+            : null,
         decoration: BoxDecoration(
           color: AppColors.uploadBackground,
           borderRadius: BorderRadius.circular(14),
@@ -395,7 +619,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           Image.memory(
             imageBytes,
             width: double.infinity,
-            fit: BoxFit.fitWidth,
+            height: guided ? 198 : null,
+            fit: guided ? BoxFit.cover : BoxFit.fitWidth,
           ),
           if (state.isUploading)
             Positioned.fill(
@@ -459,6 +684,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   Widget _buildCategorySection(ItemUploadState state) {
     final catalog = ref.watch(recordingFurnitureProvider);
     return Column(
+      key: _row,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('카테고리'),
@@ -466,6 +692,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         SizedBox(
           height: 90,
           child: ListView.separated(
+            controller: _horizontal,
             scrollDirection: Axis.horizontal,
             itemCount: _categories.length,
             separatorBuilder: (_, _) => const SizedBox(width: 8),
@@ -483,7 +710,25 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                         }
                         if (category.code == null ||
                             catalog.asData?.value[category.code] == null) {
-                          _showMessage('${category.name}은 아직 방에 배치되지 않았어요.');
+                          _showMessage(
+                            category.code == 'box'
+                                ? '상자 기록 기능은 준비 중이에요.'
+                                : '${category.name}은 아직 방에 배치되지 않았어요.',
+                          );
+                          return;
+                        }
+                        if (guided) {
+                          if (_step != 3 || index == _selectedCategory) return;
+                          _selectedCategory = index;
+                          unawaited(
+                            ref
+                                .read(itemUploadProvider.notifier)
+                                .selectFurniture(
+                                  catalog.asData!.value[category.code]!,
+                                  skipAnalysis: category.code == 'box',
+                                ),
+                          );
+                          setState(() {});
                           return;
                         }
                         if (state.selectedImage != null) {
@@ -520,7 +765,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildCategoryIcon(category),
+                      Flexible(child: _buildCategoryIcon(category)),
                       const SizedBox(height: 5),
                       Text(
                         category.name,
@@ -576,7 +821,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         _sectionTitle('메모'),
         const SizedBox(height: 8),
         SizedBox(
-          height: 56,
+          key: _memo,
+          height: guided ? 52 : 56,
           child: TextField(
             controller: _memoController,
             maxLines: 1,
@@ -635,6 +881,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   Widget _buildTagSection(ItemUploadState state) {
     return Column(
+      key: _tags,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -744,7 +991,9 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   Widget _buildBottomButtons(ItemUploadState state) {
     return Container(
       color: AppColors.background,
-      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+      padding: guided
+          ? const EdgeInsets.fromLTRB(10, 10, 10, 0)
+          : const EdgeInsets.fromLTRB(24, 10, 24, 12),
       child: Row(
         children: [
           Expanded(
@@ -753,6 +1002,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
               child: OutlinedButton(
                 onPressed: state.isSubmitting ? null : _showCancelDialog,
                 style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.zero,
                   backgroundColor: AppColors.buttonSecondary,
                   foregroundColor: AppColors.textSecondary,
                   side: const BorderSide(color: AppColors.border),
@@ -777,7 +1027,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           Expanded(
             flex: 2,
             child: SizedBox(
-              height: 48,
+              key: _save,
+              height: guided ? 52 : 48,
               child: ElevatedButton(
                 onPressed:
                     state.isSubmitting ||

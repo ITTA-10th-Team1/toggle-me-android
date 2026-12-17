@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import '../domain/room_furniture_catalog.dart';
 import 'room_web_document.dart';
 
 class RoomWebView extends StatefulWidget {
@@ -12,11 +13,15 @@ class RoomWebView extends StatefulWidget {
     required this.bridge,
     required this.onStatus,
     required this.onFurniture,
+    this.onEdit,
+    this.onEditReady,
     this.interactive = true,
   });
   final String bridge;
   final ValueChanged<String> onStatus;
   final ValueChanged<String> onFurniture;
+  final ValueChanged<String>? onEdit;
+  final ValueChanged<ValueChanged<String>>? onEditReady;
   final bool interactive;
 
   @override
@@ -45,11 +50,15 @@ class _RoomWebViewState extends State<RoomWebView> {
         if (data is! Map || data['value'] is! String) return;
         final value = data['value'] as String;
         if (data['channel'] == 'RoomStatus' &&
-            (value == 'loaded' || value == 'error')) {
+            (value == 'loaded' ||
+                value == 'error' ||
+                value.startsWith('bounds:'))) {
           widget.onStatus(value);
         }
+        if (data['channel'] == 'RoomEdit') widget.onEdit?.call(value);
         if (data['channel'] == 'RoomFurniture' &&
-            (value == 'mirror' || value == 'fridge' || value == 'desk')) {
+            (RoomFurnitureCatalog.byCode.containsKey(value) ||
+                (widget.onEdit != null && value.isEmpty))) {
           widget.onFurniture(value);
         }
       } on FormatException {
@@ -80,6 +89,12 @@ class _RoomWebViewState extends State<RoomWebView> {
       onElementCreated: (element) {
         final frame = element as web.HTMLIFrameElement;
         _frame = frame;
+        widget.onEditReady?.call(
+          (json) => frame.contentWindow?.postMessage(
+            'room-edit:$json'.toJS,
+            web.window.location.origin.toJS,
+          ),
+        );
         frame.title = '3D room';
         frame.style
           ..border = '0'

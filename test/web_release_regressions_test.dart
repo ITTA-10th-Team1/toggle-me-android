@@ -18,10 +18,8 @@ import 'package:toggle_me/features/item/data/item_recommendation_storage.dart';
 import 'package:toggle_me/features/item/data/item_repository.dart';
 import 'package:toggle_me/features/item/model/item_model.dart';
 import 'package:toggle_me/features/item/presentation/providers/item_upload_provider.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
 import 'package:toggle_me/features/onboarding/presentation/onboarding_screen.dart';
-import 'package:toggle_me/features/onboarding/data/room_onboarding_draft.dart';
 
 class _Tokens extends TokenStorage {
   String? access = 'old';
@@ -114,8 +112,6 @@ void main() {
   testWidgets('session restore waits without flashing onboarding before room', (
     tester,
   ) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    roomOnboardingDraft.reset();
     final reply = Completer<(int, Object?)>();
     final repo = RoomRepository(
       MemberApi(dio: _dio(_Adapter((_) => reply.future)), tokens: _Tokens()),
