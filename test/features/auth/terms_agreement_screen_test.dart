@@ -4,14 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
 import 'package:toggle_me/features/auth/data/consent_terms.dart';
-import 'package:toggle_me/features/auth/data/pending_consent_store.dart';
+import 'package:toggle_me/features/auth/data/consent_store.dart';
 import 'package:toggle_me/features/auth/presentation/terms_agreement_screen.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/primary_button.dart';
 
 void main() {
   late int logoutCount;
 
-  const pending = PendingConsentStore();
+  const consent = ConsentStore();
 
   setUp(() {
     logoutCount = 0;
@@ -19,7 +19,11 @@ void main() {
   });
 
   /// 로그인 화면 → 약관 동의로 들어온 상태의 작은 앱
-  Future<void> openTerms(WidgetTester tester, TermsPurpose purpose) async {
+  Future<void> openTerms(
+    WidgetTester tester,
+    TermsPurpose purpose, {
+    ConsentStore consentStore = const ConsentStore(),
+  }) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -34,6 +38,7 @@ void main() {
           builder: (_, _) => TermsAgreementScreen(
             purpose: purpose,
             logout: () async => logoutCount++,
+            consentStore: consentStore,
           ),
         ),
         GoRoute(path: AppRoutes.signup, builder: (_, _) => page('SIGNUP')),
@@ -101,6 +106,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('SIGNUP'), findsOneWidget);
+    // 회원가입 경로는 이 표시가 있어야 들어갈 수 있어요.
+    expect(await consent.isAgreed(), isTrue);
+  });
+
+  testWidgets('동의 표시를 저장하지 못하면 안내하고 화면에 남는다', (tester) async {
+    await openTerms(
+      tester,
+      TermsPurpose.localSignup,
+      consentStore: const _FailingConsentStore(),
+    );
+
+    await tester.tap(find.text('전체 동의하기'));
+    await tester.pump();
+    await tester.tap(find.text('동의하고 시작하기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SIGNUP'), findsNothing);
+    expect(find.text('동의 내용을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
   });
 
   testWidgets('자체 가입: 뒤로가기는 로그아웃 없이 로그인 화면으로 간다', (tester) async {
@@ -115,7 +138,6 @@ void main() {
 
   group('로그인 후 동의 (카카오·구글 첫 로그인)', () {
     testWidgets('동의하고 시작하면 가입 마지막 단계(날씨 지역)로 간다', (tester) async {
-      await pending.markPending();
       await openTerms(tester, TermsPurpose.afterLogin);
 
       await tester.tap(find.text('전체 동의하기'));
@@ -125,19 +147,19 @@ void main() {
 
       expect(find.text('WEATHER_REGION'), findsOneWidget);
       expect(logoutCount, 0);
-      // 동의했으니 '동의 전' 표시가 지워져서 회원 설정으로 갈 수 있어요.
-      expect(await pending.isPending(), isFalse);
+      // '동의함' 표시가 남아서 회원 설정으로 갈 수 있어요.
+      expect(await consent.isAgreed(), isTrue);
     });
 
     testWidgets('휴대폰 뒤로가기로 나가면 로그아웃하고 로그인 화면으로 간다', (tester) async {
-      await pending.markPending();
+      await consent.markAgreed();
       await openTerms(tester, TermsPurpose.afterLogin);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
       expect(logoutCount, 1);
-      expect(await pending.isPending(), isFalse);
+      expect(await consent.isAgreed(), isFalse);
       expect(find.text('LOGIN'), findsOneWidget);
     });
   });
@@ -188,4 +210,12 @@ void main() {
       }
     });
   });
+}
+
+/// 기기 저장에 실패하는 동의 표시
+class _FailingConsentStore extends ConsentStore {
+  const _FailingConsentStore();
+
+  @override
+  Future<void> markAgreed() async => throw const ConsentStoreException();
 }

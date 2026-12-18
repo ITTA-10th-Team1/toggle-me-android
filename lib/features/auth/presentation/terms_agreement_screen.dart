@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/network/member_api.dart';
+import '../../../core/widgets/app_notice.dart';
 import '../data/consent_terms.dart';
-import '../data/pending_consent_store.dart';
+import '../data/consent_store.dart';
 import 'terms_detail_screen.dart';
 import 'widgets/primary_button.dart';
 import 'widgets/terms_widgets.dart';
@@ -31,7 +32,7 @@ class TermsAgreementScreen extends StatefulWidget {
     super.key,
     required this.purpose,
     this.logout,
-    this.pendingConsent = const PendingConsentStore(),
+    this.consentStore = const ConsentStore(),
   });
 
   final TermsPurpose purpose;
@@ -40,8 +41,8 @@ class TermsAgreementScreen extends StatefulWidget {
   /// 테스트에서 바꿔 끼워요. 없으면 실제 로그아웃(memberApi.logout).
   final Future<void> Function()? logout;
 
-  /// 로그인 후 동의에서 '동의 전' 표시를 지우는 곳 (동의하거나 로그아웃하면 지워요)
-  final PendingConsentStore pendingConsent;
+  /// '동의함' 표시를 남기는 곳. [동의하고 시작하기]에서 남기고, 로그인 후 동의를 그만두면 지워요.
+  final ConsentStore consentStore;
 
   @override
   State<TermsAgreementScreen> createState() => _TermsAgreementScreenState();
@@ -81,11 +82,17 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
   }
 
   Future<void> _start() async {
-    if (!_allAgreed) return;
-    if (widget.purpose == TermsPurpose.afterLogin) {
-      await widget.pendingConsent.clear();
-      if (!mounted) return;
+    if (!_allAgreed || _leaving) return;
+    // 동의 표시를 남겨야 회원가입·회원 설정 경로에 들어갈 수 있어요.
+    try {
+      await widget.consentStore.markAgreed();
+    } catch (_) {
+      if (mounted) {
+        showAppNotice(context, const ConsentStoreException().toString());
+      }
+      return;
     }
+    if (!mounted) return;
     context.go(switch (widget.purpose) {
       TermsPurpose.localSignup => AppRoutes.signup,
       // 가입 마지막 단계(날씨 지역)를 거쳐 회원 설정으로 가요.
@@ -104,7 +111,11 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
       } catch (_) {
         // 서버 요청이 실패해도 기기의 토큰은 지워졌어요. (MemberApi.logout의 finally)
       }
-      await widget.pendingConsent.clear();
+      try {
+        await widget.consentStore.revoke();
+      } catch (_) {
+        // 로그아웃해서 토큰이 없으니 회원 설정에 들어갈 수 없어요.
+      }
     }
     if (mounted) context.go(AppRoutes.login);
   }

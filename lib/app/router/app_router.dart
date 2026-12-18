@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_notice.dart';
 import '../../core/widgets/dev_placeholder_screen.dart';
-import '../../features/auth/data/pending_consent_store.dart';
+import '../../features/auth/data/consent_store.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/terms_agreement_screen.dart';
@@ -53,11 +53,13 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.login,
       builder: (context, state) => LoginScreen(
         onAuthenticated: (response) async {
-          final needsConsent =
-              response.onboardingStep == OnboardingStep.profile;
-          // 앱을 껐다 켜도 동의를 건너뛰지 못하게 기기에 표시를 남겨요.
-          const consent = PendingConsentStore();
-          await (needsConsent ? consent.markPending() : consent.clear());
+          // 가구 선택 단계(FURNITURE)는 프로필 설정을 이미 마친 계정이라 동의한 것으로 봐요.
+          // 표시를 못 남겨도 회원 설정에서 약관 화면으로 한 번 더 갈 뿐이에요.
+          if (response.onboardingStep == OnboardingStep.furniture) {
+            try {
+              await const ConsentStore().markAgreed();
+            } catch (_) {}
+          }
           if (!context.mounted) return;
           context.go(switch (response.onboardingStep) {
             OnboardingStep.done => AppRoutes.room,
@@ -73,9 +75,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.memberSetup,
       // 온보딩·메인 방 화면은 가입이 덜 끝난 계정을 바로 여기로 보내요.
-      // 약관 동의 전이면 동의 화면으로 돌려보내요. (앱 재실행·웹 뒤로가기로 건너뛰기 방지)
-      redirect: (context, state) =>
-          const PendingConsentStore().redirectIfPending(),
+      // 동의 표시가 없거나 확인할 수 없으면 약관 화면으로 보내요. (앱 재실행·웹 뒤로가기로 건너뛰기 방지)
+      redirect: (context, state) => const ConsentStore().redirectUnlessAgreed(
+        AppRoutes.loginTermsAgreement,
+      ),
       builder: (context, state) => const MemberSetupScreen(autoStart: true),
     ),
 
@@ -99,6 +102,9 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: AppRoutes.signup,
+      // 자체 가입도 약관 동의가 먼저예요. /signup으로 바로 들어오면 약관 화면으로 보내요.
+      redirect: (context, state) =>
+          const ConsentStore().redirectUnlessAgreed(AppRoutes.termsAgreement),
       builder: (context, state) => const SignupScreen(),
     ),
 
