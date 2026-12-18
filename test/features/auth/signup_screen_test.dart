@@ -134,6 +134,16 @@ class _PendingRequestService extends FakeSignupService {
   Future<void> requestEmailCode(String email) => request.future;
 }
 
+/// 가입 응답을 테스트에서 원하는 때에 보내는 가짜 서비스
+class _PendingSignupService extends FakeSignupService {
+  _PendingSignupService() : super(delay: Duration.zero);
+
+  final response = Completer<LoginResponse>();
+
+  @override
+  Future<LoginResponse> signup(SignupRequest request) => response.future;
+}
+
 /// 아이디·비밀번호를 채우고 이메일 인증까지 마쳐요. (닉네임은 _enterNickname)
 Future<void> _fillAccount(WidgetTester tester) async {
   await tester.enterText(_field(1), 'hello1');
@@ -415,6 +425,51 @@ void main() {
     });
   });
 
+  group('가입 요청 중 (PR #14 리뷰)', () {
+    testWidgets('응답을 기다리는 동안에는 ←와 휴대폰 뒤로가기로 나갈 수 없다', (tester) async {
+      final service = _PendingSignupService();
+      await _pumpSignup(tester, service);
+      await _enterNickname(tester);
+      await _fillAccount(tester);
+
+      await tester.tap(find.text('가입 완료하기'));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pump();
+      expect(find.text('가입을 처리하고 있어요. 잠시만 기다려 주세요.'), findsOneWidget);
+      expect(find.text('login-target'), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('login-target'), findsNothing);
+
+      // 응답이 오면 원래대로 회원 설정으로 가요.
+      service.response.complete(FakeSignupService.fakeResponse);
+      await tester.pumpAndSettle();
+      expect(find.text('member-setup-target'), findsOneWidget);
+    });
+
+    testWidgets('가입이 실패하면 다시 뒤로 갈 수 있다', (tester) async {
+      final service = _ScriptedService(
+        signupError: const AuthException(
+          AuthErrorCode.invalidInputValue,
+          '네트워크 연결을 확인해 주세요.',
+        ),
+      );
+      await _pumpSignup(tester, service);
+      await _enterNickname(tester);
+      await _fillAccount(tester);
+
+      await tester.tap(find.text('가입 완료하기'));
+      await _waitForService(tester);
+
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pumpAndSettle();
+      expect(find.text('login-target'), findsOneWidget);
+    });
+  });
+
   group('서버 오류 처리', () {
     testWidgets('가입할 때 409 아이디 중복이면 아이디 칸 아래에 알려준다', (tester) async {
       final service = _ScriptedService(
@@ -579,6 +634,26 @@ void main() {
       await tester.tap(find.text('인증요청'));
       await _waitForService(tester);
 
+      await tester.enterText(_field(5), FakeSignupService.validCode);
+      await _waitForService(tester);
+      expect(find.text('이메일 인증이 완료됐어요.'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('틀린 6자리 위에 다른 6자리를 붙여넣으면 바로 다시 확인한다', (tester) async {
+      await _pumpSignup(tester, _RecordingService());
+      await _enterNickname(tester);
+
+      await tester.enterText(_field(4), 'me@toggle.com');
+      await tester.pump();
+      await tester.tap(find.text('인증요청'));
+      await _waitForService(tester);
+
+      await tester.enterText(_field(5), '111111');
+      await _waitForService(tester);
+      expect(find.text('인증번호가 올바르지 않아요.'), findsOneWidget);
+
+      // 6자리가 남아 있는 상태에서 새 번호로 통째로 바꿔요. (PR #14 리뷰)
       await tester.enterText(_field(5), FakeSignupService.validCode);
       await _waitForService(tester);
       expect(find.text('이메일 인증이 완료됐어요.'), findsOneWidget);

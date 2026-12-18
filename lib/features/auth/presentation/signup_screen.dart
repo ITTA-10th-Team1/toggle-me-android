@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
+import '../data/models/login_response.dart';
 import '../data/models/onboarding_step.dart';
 import '../data/models/signup_request.dart';
 import '../data/signup_service.dart';
@@ -28,13 +29,27 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   late final SignupService _service = widget.service ?? ApiSignupService();
 
+  /// 가입 요청 중이면 true. 이때는 화면을 나갈 수 없어요. (PR #14 리뷰)
+  /// 나간 뒤 다른 계정으로 로그인했는데 늦게 온 가입 응답이 그 토큰을 덮어쓰지 않게 해요.
+  bool _signingUp = false;
+
   void _onBack() {
+    if (_signingUp) {
+      showAppNotice(context, '가입을 처리하고 있어요. 잠시만 기다려 주세요.');
+      return;
+    }
     FocusScope.of(context).unfocus();
     context.go(AppRoutes.login);
   }
 
   Future<void> _signup(SignupRequest request) async {
-    final response = await _service.signup(request);
+    _signingUp = true;
+    final LoginResponse response;
+    try {
+      response = await _service.signup(request);
+    } finally {
+      _signingUp = false;
+    }
     if (!mounted) return;
     // 가입하면 바로 로그인된 상태예요. (UT 피드백: 가입 후 다시 로그인해야 함)
     // 이동은 로그인 성공 때와 같아요: 다 끝난 계정 → 마이홈, 아니면 → 회원 설정
