@@ -14,7 +14,7 @@ class FakeSettingsService implements SettingsService {
   Object? passwordError;
   Object? withdrawError;
 
-  /// 넣으면 로그아웃·탈퇴가 이 문이 열릴 때까지 기다려요. (요청 중 상태 확인용)
+  /// 넣으면 로그아웃·비밀번호 변경·탈퇴가 이 문이 열릴 때까지 기다려요. (요청 중 상태 확인용)
   Completer<void>? gate;
 
   /// false면 카카오·구글 재로그인을 취소한 상황이에요.
@@ -53,6 +53,7 @@ class FakeSettingsService implements SettingsService {
     required String newPassword,
   }) async {
     passwordChanges.add((current: currentPassword, next: newPassword));
+    await gate?.future;
     final error = passwordError;
     if (error != null) throw error;
   }

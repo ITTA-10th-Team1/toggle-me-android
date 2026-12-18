@@ -150,6 +150,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on SettingsException catch (e) {
       // 서버 요청은 실패해도 기기에서는 로그아웃됐어요.
       if (mounted) showAppNotice(context, e.message);
+    } catch (_) {
+      // 기기 저장소에서 토큰을 지우지 못했어요. 로그인이 남아 있을 수 있으니
+      // 로딩을 끝내고 설정 화면에 남아서 다시 시도할 수 있게 해요.
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showAppNotice(context, '로그아웃하지 못했어요. 다시 시도해 주세요.');
+      return;
     }
     if (mounted) context.go(AppRoutes.login);
   }
