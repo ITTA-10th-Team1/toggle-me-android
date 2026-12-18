@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
+import '../data/models/login_response.dart';
+import '../data/models/onboarding_step.dart';
 import '../data/models/signup_request.dart';
 import '../data/signup_service.dart';
-import 'widgets/signup_account_step.dart';
-import 'widgets/signup_profile_step.dart';
+import 'widgets/login_style.dart';
+import 'widgets/signup_form.dart';
 import 'widgets/signup_style.dart';
 
-/// 회원가입 화면 (이슈 #44)
-/// 경로 하나(AppRoutes.signup) 안에서 두 단계를 보여줘요.
-/// - 1단계: 닉네임, 성별, 생년월일 → [다음]
-/// - 2단계: 아이디, 비밀번호, 이메일 인증 → [가입 완료하기]
-/// 뒤로가기: 2단계 → 1단계(입력값 유지), 1단계 → 로그인 화면
+/// 회원가입 화면 (피그마 '회원가입 (한 화면)')
+/// 닉네임, 아이디, 비밀번호, 이메일 인증을 한 화면에서 받아요.
+/// 뒤로가기: 로그인 화면
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key, this.service});
 
@@ -28,34 +29,37 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   late final SignupService _service = widget.service ?? ApiSignupService();
 
-  int _step = 0;
-  SignupProfile? _profile;
-
-  void _goToAccountStep(SignupProfile profile) {
-    setState(() {
-      _profile = profile;
-      _step = 1;
-    });
-  }
+  /// 가입 요청 중이면 true. 이때는 화면을 나갈 수 없어요. (PR #14 리뷰)
+  /// 나간 뒤 다른 계정으로 로그인했는데 늦게 온 가입 응답이 그 토큰을 덮어쓰지 않게 해요.
+  bool _signingUp = false;
 
   void _onBack() {
-    FocusScope.of(context).unfocus();
-    if (_step == 1) {
-      setState(() => _step = 0);
-    } else {
-      context.go(AppRoutes.login);
+    if (_signingUp) {
+      showAppNotice(context, '가입을 처리하고 있어요. 잠시만 기다려 주세요.');
+      return;
     }
+    FocusScope.of(context).unfocus();
+    context.go(AppRoutes.login);
   }
 
-  Future<void> _signup(SignupAccount account) async {
-    await _service.signup(SignupRequest(profile: _profile!, account: account));
+  Future<void> _signup(SignupRequest request) async {
+    _signingUp = true;
+    final LoginResponse response;
+    try {
+      response = await _service.signup(request);
+    } finally {
+      _signingUp = false;
+    }
     if (!mounted) return;
-    // TODO(router): 가입 후 흐름은 팀 확인 후 연결
-    //   1. 비회원 데이터가 있으면 회원 전환 팝업 (비회원 정책 10번)
-    //   2. 사용자 상태별 이동 (프로필 미설정 / 방 미생성 / 방 생성 완료)
-    //   지금은 로그인 화면으로 돌아가서 직접 로그인해요.
-    showAppNotice(context, '회원가입이 완료됐어요. 로그인해 주세요.');
-    context.go(AppRoutes.login);
+    // 가입하면 바로 로그인된 상태예요. (UT 피드백: 가입 후 다시 로그인해야 함)
+    // 이동은 로그인 성공 때와 같아요: 다 끝난 계정 → 마이홈, 아니면 → 회원 설정
+    // TODO(router): 비회원 데이터가 있으면 회원 전환 팝업 먼저 (비회원 정책 10번)
+    showAppNotice(context, '회원가입이 완료됐어요.');
+    context.go(
+      response.onboardingStep == OnboardingStep.done
+          ? AppRoutes.room
+          : AppRoutes.memberSetup,
+    );
   }
 
   @override
@@ -73,14 +77,7 @@ class _SignupScreenState extends State<SignupScreen> {
             children: [
               _TopBar(onBack: _onBack),
               Expanded(
-                // IndexedStack: 두 단계를 모두 살려둬서, 1단계로 돌아가도 입력값이 남아 있어요.
-                child: IndexedStack(
-                  index: _step,
-                  children: [
-                    SignupProfileStep(onNext: _goToAccountStep),
-                    SignupAccountStep(service: _service, onSubmit: _signup),
-                  ],
-                ),
+                child: SignupForm(service: _service, onSubmit: _signup),
               ),
             ],
           ),
@@ -109,10 +106,11 @@ class _TopBar extends StatelessWidget {
               padding: const EdgeInsets.only(left: 4),
               child: IconButton(
                 tooltip: '뒤로가기',
-                icon: const Icon(
-                  Icons.arrow_back,
-                  color: AppColors.textPrimary,
-                  size: 28,
+                padding: EdgeInsets.zero,
+                icon: SvgPicture.asset(
+                  'assets/images/img_common_back.svg',
+                  width: LoginStyle.backIconSize,
+                  height: LoginStyle.backIconSize,
                 ),
                 onPressed: onBack,
               ),

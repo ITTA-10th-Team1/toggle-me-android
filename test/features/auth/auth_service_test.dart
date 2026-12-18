@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toggle_me/features/auth/data/auth_api_client.dart';
 import 'package:toggle_me/features/auth/data/auth_service.dart';
+import 'package:toggle_me/features/auth/data/google_auth_client.dart';
 import 'package:toggle_me/features/auth/data/kakao_auth_client.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
 import 'package:toggle_me/features/auth/data/models/onboarding_step.dart';
@@ -9,6 +10,16 @@ import 'package:toggle_me/features/auth/data/token_storage.dart';
 /// 실제 카카오 SDK 대신 쓰는 가짜. [token]이 null이면 '사용자가 취소'한 상황이에요.
 class _FakeKakaoAuthClient extends KakaoAuthClient {
   _FakeKakaoAuthClient(this.token);
+
+  final String? token;
+
+  @override
+  Future<String?> login() async => token;
+}
+
+/// 실제 구글 SDK 대신 쓰는 가짜. [token]이 null이면 '사용자가 취소'한 상황이에요.
+class _FakeGoogleAuthClient extends GoogleAuthClient {
+  _FakeGoogleAuthClient(this.token);
 
   final String? token;
 
@@ -143,6 +154,38 @@ void main() {
       );
 
       expect(await service.loginWithKakao(), isNull);
+      expect(api.requests, isEmpty);
+    });
+  });
+
+  group('구글 로그인', () {
+    test('구글 ID 토큰을 서버로 보내고, 성공하면 토큰을 저장한다', () async {
+      final api = _FakeAuthApiClient(response: _profileResponse);
+      final storage = _FakeTokenStorage();
+      final service = AuthService(
+        googleAuthClient: _FakeGoogleAuthClient('google-id-token'),
+        apiClient: api,
+        tokenStorage: storage,
+      );
+
+      final response = await service.loginWithGoogle();
+
+      expect(api.requests.single.path, '/api/v1/auth/oauth/google');
+      expect(api.requests.single.body, {'idToken': 'google-id-token'});
+      expect(response!.onboardingStep, OnboardingStep.profile);
+      expect(storage.accessToken, 'access-2');
+      expect(storage.refreshToken, 'refresh-2');
+    });
+
+    test('사용자가 취소하면 서버 요청 없이 null을 돌려준다', () async {
+      final api = _FakeAuthApiClient(response: _profileResponse);
+      final service = AuthService(
+        googleAuthClient: _FakeGoogleAuthClient(null),
+        apiClient: api,
+        tokenStorage: _FakeTokenStorage(),
+      );
+
+      expect(await service.loginWithGoogle(), isNull);
       expect(api.requests, isEmpty);
     });
   });

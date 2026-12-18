@@ -52,6 +52,29 @@ class AuthApiClient {
     }
   }
 
+  /// 주소 뒤에 값을 붙여(?key=value) GET 요청을 보내고, 응답 JSON을 돌려줘요.
+  /// 실패하면 [AuthException]을 던져요.
+  Future<Map<String, dynamic>> get(
+    String path,
+    Map<String, dynamic> query,
+  ) async {
+    _ensureBaseUrl();
+
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        path,
+        queryParameters: query,
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const AuthException(AuthErrorCode.unknown, _unknownMessage);
+      }
+      return data;
+    } on DioException catch (e) {
+      throw authExceptionFromDio(e);
+    }
+  }
+
   /// 응답 본문이 없는 API(204 No Content)에 POST 요청을 보내요.
   /// 예: 이메일 인증 코드 발송. 실패하면 [AuthException]을 던져요.
   Future<void> postWithoutResponse(

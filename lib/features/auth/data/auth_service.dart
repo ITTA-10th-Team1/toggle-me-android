@@ -1,4 +1,5 @@
 import 'auth_api_client.dart';
+import 'google_auth_client.dart';
 import 'kakao_auth_client.dart';
 import 'models/login_response.dart';
 import 'token_storage.dart';
@@ -8,16 +9,20 @@ import 'token_storage.dart';
 class AuthService {
   AuthService({
     KakaoAuthClient? kakaoAuthClient,
+    GoogleAuthClient? googleAuthClient,
     AuthApiClient? apiClient,
     TokenStorage? tokenStorage,
   }) : _kakaoAuthClient = kakaoAuthClient ?? KakaoAuthClient(),
+       _googleAuthClient = googleAuthClient ?? GoogleAuthClient(),
        _apiClient = apiClient ?? AuthApiClient(),
        _tokenStorage = tokenStorage ?? TokenStorage();
 
   static const loginPath = '/api/v1/auth/login';
   static const kakaoLoginPath = '/api/v1/auth/oauth/kakao';
+  static const googleLoginPath = '/api/v1/auth/oauth/google';
 
   final KakaoAuthClient _kakaoAuthClient;
+  final GoogleAuthClient _googleAuthClient;
   final AuthApiClient _apiClient;
   final TokenStorage _tokenStorage;
 
@@ -52,9 +57,14 @@ class AuthService {
     throw UnimplementedError('네이버 로그인은 아직 준비 중이에요.');
   }
 
-  Future<void> loginWithGoogle() async {
-    // TODO: 구글 로그인 연결 (MVP 이후)
-    throw UnimplementedError('구글 로그인은 아직 준비 중이에요.');
+  /// 구글 로그인 (POST /api/v1/auth/oauth/google)
+  /// 첫 로그인이면 서버가 자동으로 가입시켜요. 취소하면 null을 돌려줘요.
+  Future<LoginResponse?> loginWithGoogle() async {
+    final idToken = await _googleAuthClient.login();
+    if (idToken == null) return null; // 취소
+
+    final json = await _apiClient.post(googleLoginPath, {'idToken': idToken});
+    return _saveAndReturn(json);
   }
 
   /// 응답을 읽고, 받은 토큰을 기기에 저장해요.
