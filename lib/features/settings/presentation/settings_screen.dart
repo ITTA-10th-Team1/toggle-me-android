@@ -82,7 +82,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ───────── 동작 ─────────
 
   /// 뒤로가기: 들어온 화면으로. 바로 열렸으면 메인 홈으로.
+  /// 로그아웃·탈퇴 요청 중에는 막아요. 중간에 나가면 요청이 끝난 뒤
+  /// 로그인·온보딩으로 옮겨주지 못해서, 토큰이 지워진 채 홈에 남게 돼요.
   void _goBack() {
+    if (_busy) {
+      showAppNotice(context, '요청을 처리하고 있어요. 잠시만 기다려 주세요.');
+      return;
+    }
     if (context.canPop()) {
       context.pop();
     } else {
@@ -150,34 +156,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: SettingsStyle.background,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: SettingsStyle.sidePadding,
+    // 안드로이드 뒤로가기 버튼도 화면의 ← 버튼과 똑같이 동작하게 해요.
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
+        backgroundColor: SettingsStyle.background,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SettingsStyle.sidePadding,
+                ),
+                child: Column(
+                  children: [
+                    SettingsTopBar(title: '설정', onBack: _goBack),
+                    Expanded(child: _buildBody()),
+                  ],
+                ),
               ),
-              child: Column(
-                children: [
-                  SettingsTopBar(title: '설정', onBack: _goBack),
-                  Expanded(child: _buildBody()),
-                ],
-              ),
-            ),
-            if (_busy)
-              const Positioned.fill(
-                child: ColoredBox(
-                  color: Colors.black12,
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: SettingsStyle.accent,
+              if (_busy)
+                const Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.black12,
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: SettingsStyle.accent,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

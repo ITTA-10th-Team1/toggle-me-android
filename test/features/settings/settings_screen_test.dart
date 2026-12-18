@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -174,6 +176,27 @@ void main() {
       expect(find.text('LOGIN'), findsOneWidget);
     });
 
+    testWidgets('요청 중에는 ←와 휴대폰 뒤로가기를 막고, 끝나면 로그인 화면으로 간다', (tester) async {
+      final service = FakeSettingsService(local)..gate = Completer<void>();
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('로그아웃'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '로그아웃'));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.tap(find.byTooltip('뒤로가기'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('ROOM'), findsNothing);
+      expect(find.text('요청을 처리하고 있어요. 잠시만 기다려 주세요.'), findsWidgets);
+
+      service.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('LOGIN'), findsOneWidget);
+    });
+
     testWidgets('취소하면 로그아웃하지 않는다', (tester) async {
       final service = FakeSettingsService(local);
       await openSettings(tester, service);
@@ -241,6 +264,24 @@ void main() {
 
       expect(find.text('본인 확인에 실패했어요.'), findsOneWidget);
       expect(find.text('설정'), findsOneWidget);
+    });
+
+    testWidgets('탈퇴 요청 중에는 휴대폰 뒤로가기를 막고, 끝나면 온보딩으로 간다', (tester) async {
+      final service = FakeSettingsService(kakao)..gate = Completer<void>();
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('회원 탈퇴'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '탈퇴하기'));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('ROOM'), findsNothing);
+
+      service.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('ONBOARDING'), findsOneWidget);
     });
 
     testWidgets('팝업에서 취소하면 탈퇴하지 않는다', (tester) async {

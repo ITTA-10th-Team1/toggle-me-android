@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:toggle_me/features/settings/data/models/settings_account.dart';
 import 'package:toggle_me/features/settings/data/settings_service.dart';
 
@@ -10,6 +12,9 @@ class FakeSettingsService implements SettingsService {
   Object? logoutError;
   Object? passwordError;
   Object? withdrawError;
+
+  /// 넣으면 로그아웃·탈퇴가 이 문이 열릴 때까지 기다려요. (요청 중 상태 확인용)
+  Completer<void>? gate;
 
   /// false면 카카오·구글 재로그인을 취소한 상황이에요.
   bool withdrawCompletes = true;
@@ -31,6 +36,7 @@ class FakeSettingsService implements SettingsService {
   @override
   Future<void> logout() async {
     logoutCount++;
+    await gate?.future;
     final error = logoutError;
     if (error != null) throw error;
   }
@@ -48,6 +54,7 @@ class FakeSettingsService implements SettingsService {
   @override
   Future<bool> withdraw(SettingsAccount account, {String? password}) async {
     withdrawals.add((account: account, password: password));
+    await gate?.future;
     final error = withdrawError;
     if (error != null) throw error;
     return withdrawCompletes;

@@ -140,6 +140,38 @@ void main() {
       expect(account.canLogout, isFalse);
     });
 
+    test('로그인 유지 기간이 지나 갱신이 거절되면 로그인이 필요하다', () async {
+      adapter = _Adapter(
+        (options) => options.path == '/api/v1/auth/token/refresh'
+            ? (401, {'code': 'INVALID_REFRESH_TOKEN', 'message': '만료'})
+            : (401, {'code': 'UNAUTHORIZED', 'message': '인증 필요'}),
+      );
+
+      await expectLater(
+        service().load(),
+        throwsA(isA<SettingsLoginRequiredException>()),
+      );
+      expect(tokens.refresh, isNull);
+    });
+
+    test('서버 오류면 토큰은 그대로 두고 다시 시도할 수 있게 알린다', () async {
+      adapter = _Adapter(
+        (_) => (500, {'code': 'SERVER', 'message': '잠시 후 다시'}),
+      );
+
+      await expectLater(
+        service().load(),
+        throwsA(
+          isA<SettingsException>().having(
+            (e) => e.message,
+            'message',
+            '잠시 후 다시',
+          ),
+        ),
+      );
+      expect(tokens.refresh, 'refresh');
+    });
+
     test('아무 토큰도 없으면 로그인이 필요하다', () async {
       tokens = _Tokens();
 

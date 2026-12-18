@@ -97,9 +97,17 @@ class ApiSettingsService implements SettingsService {
           loginMethod: await _api.tokens.getLoginMethod(),
         );
       } on MemberApiException catch (e) {
+        // 로그인 유지 기간(14일)이 지나 갱신이 거절되면 MemberApi가 기기의 토큰을 지워요.
+        // 그때는 오류가 아니라 '로그인이 풀린 상태'라서 로그인 안내를 보여줘요.
+        if (!await _api.hasSession) {
+          throw const SettingsLoginRequiredException();
+        }
         throw SettingsException(e.message);
       }
     }
+    // TODO(guest): 비회원 서버 계정은 날씨 지역을 쓸 때만 생겨요. 그래서 보통 비회원은
+    //   여기서 로그인 안내를 보게 돼요. 비회원 여부를 기기에서 어떻게 알지는
+    //   온보딩 담당과 정하는 중이라, 정해지면 그 값으로 비회원 화면을 보여주기
     if (await _guestApi.hasSession) return const SettingsAccount.guest();
     throw const SettingsLoginRequiredException();
   }
