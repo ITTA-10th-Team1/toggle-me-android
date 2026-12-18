@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<!--
+  토글미 웹 회원 탈퇴 페이지 (스토어 정책: 앱 밖에서도 탈퇴할 수 있어야 해요)
+  - Flutter 없이 이 파일 하나로 동작해요. 배포 주소: /delete-account.html
+  - 서버 주소는 코드에 쓰지 않아요. 배포할 때 scripts/vercel-build.sh가
+    아래 스크립트의 서버 주소 자리 표시를 Vercel 환경 변수 API_BASE_URL 값으로 바꿔요.
+  - 자체 계정만 탈퇴할 수 있어요. 카카오·구글은 웹 로그인이 아직 없어서 안내만 해요.
+    TODO(web-login): 카카오 웹 로그인이 생기면 소셜 계정도 여기서 탈퇴할 수 있게 하기
+  - 토큰은 이 페이지의 메모리에만 두고 기기에 저장하지 않아요.
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>회원 탈퇴 · 토글미</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    :root {
+      --bg: #FFF9F0;
+      --card: #FFFFFF;
+      --border: #F1E9DC;
+      --text: #171717;
+      --sub: #545454;
+      --hint: #9E9E9E;
+      --accent: #FF813B;
+      --danger: #E5484D;
+      --disabled: #E0E0E0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+        "Noto Sans KR", "Malgun Gothic", sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { max-width: 440px; margin: 0 auto; padding: 40px 20px 56px; }
+    .logo { display: block; width: 150px; height: auto; margin: 0 0 28px; }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    .lead { color: var(--sub); margin: 0 0 24px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .card h2 { font-size: 16px; margin: 0 0 10px; }
+    .card ul { margin: 0; padding-left: 18px; color: var(--sub); font-size: 14px; }
+    .card li + li { margin-top: 6px; }
+    .card p { margin: 0; color: var(--sub); font-size: 14px; }
+    .card p + p { margin-top: 8px; }
+    label { display: block; font-size: 14px; color: var(--sub); margin: 0 0 8px 4px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      height: 52px;
+      padding: 0 16px;
+      font-size: 16px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+      color: var(--text);
+      outline: none;
+    }
+    input[type="text"]:focus, input[type="password"]:focus { border-color: var(--accent); }
+    .field + .field { margin-top: 14px; }
+    .error { color: var(--danger); font-size: 14px; margin: 12px 4px 0; min-height: 1em; }
+    .error:empty { display: none; }
+    button {
+      width: 100%;
+      height: 54px;
+      border: none;
+      border-radius: 999px;
+      font-size: 17px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    button:disabled { cursor: default; }
+    .primary { background: var(--accent); color: var(--text); margin-top: 20px; }
+    .primary:disabled { background: var(--disabled); color: var(--hint); }
+    .danger { background: var(--danger); color: #FFFFFF; }
+    .danger:disabled { background: var(--disabled); color: var(--hint); }
+    .secondary { background: #F5F5F5; color: var(--text); }
+    .row { display: flex; gap: 10px; margin-top: 20px; }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; color: var(--text); margin: 4px 0 0; cursor: pointer; }
+    .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0; }
+    .who { font-weight: 700; color: var(--text); }
+    a { color: var(--accent); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="assets/assets/images/img_login_logo.png" alt="Toggle me">
+
+    <!-- 1단계: 안내 + 로그인 -->
+    <section id="step-login">
+      <h1>회원 탈퇴</h1>
+      <p class="lead">앱이 없어도 여기서 토글미 계정을 탈퇴할 수 있어요.</p>
+
+      <div class="card">
+        <h2>탈퇴하면 이렇게 돼요</h2>
+        <ul>
+          <li>회원 정보(아이디, 이메일, 닉네임)와 내가 남긴 기록, 방이 바로 삭제되고 되돌릴 수 없어요.</li>
+          <li>삭제된 정보는 서버 백업에 최대 7일 남았다가 지워져요.</li>
+          <li>다른 이용자가 내 계정을 신고한 내역은 분쟁 대응을 위해 1년 동안 보관한 뒤 삭제해요.</li>
+        </ul>
+      </div>
+
+      <form id="login-form" class="card" novalidate>
+        <h2>아이디로 가입했어요</h2>
+        <div class="field">
+          <label for="login-id">아이디</label>
+          <input id="login-id" type="text" autocomplete="username" autocapitalize="off"
+            spellcheck="false" maxlength="30" placeholder="아이디 입력">
+        </div>
+        <div class="field">
+          <label for="password">비밀번호</label>
+          <input id="password" type="password" autocomplete="current-password"
+            maxlength="72" placeholder="비밀번호 입력">
+        </div>
+        <p id="login-error" class="error" role="alert"></p>
+        <button id="login-button" class="primary" type="submit" disabled>다음</button>
+      </form>
+
+      <div class="card">
+        <h2>카카오·구글로 가입했어요</h2>
+        <p>토글미 앱의 <b>설정 &gt; 회원 탈퇴</b>에서 탈퇴해 주세요.</p>
+        <p>앱을 쓸 수 없다면 <a href="mailto:molza@naver.com">molza@naver.com</a>으로 탈퇴를 요청해 주세요.
+          가입할 때 쓴 카카오·구글 계정의 이메일을 함께 적어 주세요.</p>
+      </div>
+
+      <div class="card">
+        <h2>비회원으로 이용했어요</h2>
+        <p>비회원 기록은 기기에만 연결돼 있어서 앱의 <b>설정 &gt; 회원 탈퇴</b>에서만 지울 수 있어요.</p>
+      </div>
+    </section>
+
+    <!-- 2단계: 탈퇴 확인 -->
+    <section id="step-confirm" hidden>
+      <h1>정말 탈퇴할까요?</h1>
+      <p class="lead"><span id="who" class="who"></span>기록과 방이 모두 삭제되고 되돌릴 수 없어요.</p>
+
+      <div class="card">
+        <label class="check">
+          <input id="agree" type="checkbox">
+          <span>위 내용을 확인했고, 계정 탈퇴에 동의해요.</span>
+        </label>
+      </div>
+      <p id="delete-error" class="error" role="alert"></p>
+      <div class="row">
+        <button id="cancel-button" class="secondary" type="button">취소</button>
+        <button id="delete-button" class="danger" type="button" disabled>탈퇴하기</button>
+      </div>
+    </section>
+
+    <!-- 3단계: 완료 -->
+    <section id="step-done" hidden>
+      <h1>탈퇴했어요</h1>
+      <p class="lead">그동안 토글미를 이용해 주셔서 감사해요.</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 배포할 때 실제 서버 주소로 바뀌어요. (scripts/vercel-build.sh)
+      var API_BASE_URL = '__API_BASE_URL__'.replace(/\/+$/, '');
+      var TIMEOUT_MS = 10000;
+
+      var MESSAGES = {
+        credentials: '아이디 또는 비밀번호가 올바르지 않습니다.',
+        network: '네트워크 연결을 확인해 주세요.',
+        unknown: '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        expired: '로그인이 만료됐어요. 처음부터 다시 시도해 주세요.',
+        notReady: '지금은 탈퇴 페이지를 쓸 수 없어요. 잠시 후 다시 시도해 주세요.'
+      };
+
+      // 로그인 결과는 이 변수에만 두고 기기에 저장하지 않아요.
+      var session = null; // { accessToken, refreshToken, password }
+
+      var $ = function (id) { return document.getElementById(id); };
+      var loginId = $('login-id');
+      var password = $('password');
+      var loginButton = $('login-button');
+      var agree = $('agree');
+      var deleteButton = $('delete-button');
+      var cancelButton = $('cancel-button');
+      var busy = false;
+
+      function show(step) {
+        ['step-login', 'step-confirm', 'step-done'].forEach(function (id) {
+          $(id).hidden = id !== step;
+        });
+        window.scrollTo(0, 0);
+      }
+
+      /** 서버 요청. 실패하면 { status, code, message }를 던져요. */
+      function request(method, path, body, accessToken) {
+        if (API_BASE_URL.indexOf('__API_BASE_URL') === 0) {
+          return Promise.reject({ status: 0, message: MESSAGES.notReady });
+        }
+        var controller = new AbortController();
+        var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+        var headers = { 'Accept': 'application/json' };
+        if (body) headers['Content-Type'] = 'application/json';
+        if (accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+
+        return fetch(API_BASE_URL + path, {
+          method: method,
+          headers: headers,
+          body: body ? JSON.stringify(body) : undefined,
+          signal: controller.signal,
+          credentials: 'omit'
+        }).then(function (response) {
+          clearTimeout(timer);
+          return response.text().then(function (text) {
+            var data = null;
+            try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+            if (response.ok) return data;
+            throw {
+              status: response.status,
+              code: data && data.code,
+              message: data && typeof data.message === 'string' && data.message
+                ? data.message : MESSAGES.unknown
+            };
+          });
+        }, function () {
+          clearTimeout(timer);
+          throw { status: 0, message: MESSAGES.network };
+        });
+      }
+
+      // ───── 1단계: 로그인 ─────
+
+      // 아이디는 영문 소문자와 숫자만 (앱 로그인 화면과 같은 규칙)
+      loginId.addEventListener('input', function () {
+        var cleaned = loginId.value.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (cleaned !== loginId.value) loginId.value = cleaned;
+        updateLoginButton();
+      });
+      password.addEventListener('input', updateLoginButton);
+
+      function updateLoginButton() {
+        loginButton.disabled = busy || !loginId.value || !password.value;
+      }
+
+      $('login-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (busy || !loginId.value || !password.value) return;
+        busy = true;
+        loginButton.disabled = true;
+        loginButton.textContent = '확인 중…';
+        $('login-error').textContent = '';
+
+        var pw = password.value;
+        request('POST', '/api/v1/auth/login', { loginId: loginId.value, password: pw })
+          .then(function (data) {
+            if (!data || !data.accessToken) throw { status: 0, message: MESSAGES.unknown };
+            session = { accessToken: data.accessToken, refreshToken: data.refreshToken, password: pw };
+            password.value = '';
+            return loadNickname();
+          })
+          .then(function () {
+            agree.checked = false;
+            deleteButton.disabled = true;
+            $('delete-error').textContent = '';
+            show('step-confirm');
+          })
+          .catch(function (error) {
+            // 설계서와 같이: 아이디는 남기고 비밀번호만 지워요.
+            if (error.code === 'CREDENTIALS_INVALID' || error.status === 401) {
+              $('login-error').textContent = MESSAGES.credentials;
+              password.value = '';
+            } else {
+              $('login-error').textContent = error.message || MESSAGES.unknown;
+            }
+          })
+          .then(function () {
+            busy = false;
+            loginButton.textContent = '다음';
+            updateLoginButton();
+          });
+      });
+
+      /** 맞는 계정인지 보이게 닉네임을 가져와요. 못 가져와도 탈퇴는 할 수 있어요. */
+      function loadNickname() {
+        $('who').textContent = '';
+        return request('GET', '/api/v1/members/me', null, session.accessToken)
+          .then(function (me) {
+            if (me && typeof me.nickname === 'string' && me.nickname) {
+              $('who').textContent = me.nickname + ' 님의 ';
+            }
+          }, function () {});
+      }
+
+      // ───── 2단계: 탈퇴 확인 ─────
+
+      agree.addEventListener('change', function () {
+        deleteButton.disabled = busy || !agree.checked;
+      });
+
+      deleteButton.addEventListener('click', function () {
+        if (busy || !agree.checked || !session) return;
+        busy = true;
+        deleteButton.disabled = true;
+        cancelButton.disabled = true;
+        deleteButton.textContent = '탈퇴하는 중…';
+        $('delete-error').textContent = '';
+
+        // 앱과 같은 API: 비밀번호로 한 번 더 본인 확인
+        request('DELETE', '/api/v1/members/me', { password: session.password }, session.accessToken)
+          .then(function () {
+            session = null;
+            show('step-done');
+          })
+          .catch(function (error) {
+            if (error.code === 'UNAUTHORIZED') {
+              // Access Token은 30분이 지나면 만료돼요.
+              backToLogin(MESSAGES.expired);
+            } else {
+              $('delete-error').textContent = error.message || MESSAGES.unknown;
+            }
+          })
+          .then(function () {
+            busy = false;
+            cancelButton.disabled = false;
+            deleteButton.textContent = '탈퇴하기';
+            deleteButton.disabled = !agree.checked;
+          });
+      });
+
+      // 취소: 방금 만든 로그인을 서버에서도 끝내고 처음으로 돌아가요.
+      cancelButton.addEventListener('click', function () {
+        if (busy) return;
+        if (session && session.refreshToken) {
+          request('POST', '/api/v1/auth/logout', { refreshToken: session.refreshToken },
+            session.accessToken).catch(function () {});
+        }
+        backToLogin('');
+      });
+
+      function backToLogin(message) {
+        session = null;
+        $('login-error').textContent = message;
+        password.value = '';
+        updateLoginButton();
+        show('step-login');
+      }
+    })();
+  </script>
+</body>
+</html>
