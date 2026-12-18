@@ -58,7 +58,8 @@ class _SignupScreenState extends State<SignupScreen> {
     context.go(
       response.onboardingStep == OnboardingStep.done
           ? AppRoutes.room
-          : AppRoutes.memberSetup,
+          // 가입 마지막 단계: 날씨 지역을 고른 뒤 회원 설정으로 가요.
+          : AppRoutes.weatherRegion,
     );
   }
 

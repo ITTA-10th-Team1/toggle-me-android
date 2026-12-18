@@ -5,8 +5,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_notice.dart';
 import '../../core/widgets/dev_placeholder_screen.dart';
+import '../../features/auth/data/pending_consent_store.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
+import '../../features/auth/presentation/terms_agreement_screen.dart';
+import '../../features/auth/presentation/weather_region_screen.dart';
 import '../../features/auth/data/models/onboarding_step.dart';
 import '../../features/item/presentation/item_upload_screen.dart';
 import '../../features/onboarding/presentation/guest_intro_screen.dart';
@@ -49,17 +52,49 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.login,
       builder: (context, state) => LoginScreen(
-        onAuthenticated: (response) => context.go(
-          response.onboardingStep == OnboardingStep.done
-              ? AppRoutes.room
-              : AppRoutes.memberSetup,
-        ),
+        onAuthenticated: (response) async {
+          final needsConsent =
+              response.onboardingStep == OnboardingStep.profile;
+          // 앱을 껐다 켜도 동의를 건너뛰지 못하게 기기에 표시를 남겨요.
+          const consent = PendingConsentStore();
+          await (needsConsent ? consent.markPending() : consent.clear());
+          if (!context.mounted) return;
+          context.go(switch (response.onboardingStep) {
+            OnboardingStep.done => AppRoutes.room,
+            // 카카오·구글 첫 로그인은 서버가 자동 가입시켜요. 프로필 설정 전에 약관 동의를 받아요.
+            // (자체 계정은 가입 전에 이미 동의했어요)
+            OnboardingStep.profile => AppRoutes.loginTermsAgreement,
+            _ => AppRoutes.memberSetup,
+          });
+        },
       ),
     ),
 
     GoRoute(
       path: AppRoutes.memberSetup,
+      // 온보딩·메인 방 화면은 가입이 덜 끝난 계정을 바로 여기로 보내요.
+      // 약관 동의 전이면 동의 화면으로 돌려보내요. (앱 재실행·웹 뒤로가기로 건너뛰기 방지)
+      redirect: (context, state) =>
+          const PendingConsentStore().redirectIfPending(),
       builder: (context, state) => const MemberSetupScreen(autoStart: true),
+    ),
+
+    GoRoute(
+      path: AppRoutes.termsAgreement,
+      builder: (context, state) => TermsAgreementScreen(
+        purpose: state.uri.queryParameters['after'] == 'login'
+            ? TermsPurpose.afterLogin
+            : TermsPurpose.localSignup,
+      ),
+    ),
+
+    GoRoute(
+      path: AppRoutes.weatherRegion,
+      builder: (context, state) => WeatherRegionScreen(
+        purpose: state.uri.queryParameters['for'] == 'guest'
+            ? WeatherRegionPurpose.guest
+            : WeatherRegionPurpose.signup,
+      ),
     ),
 
     GoRoute(

@@ -5,6 +5,7 @@ import '../../auth/data/google_auth_client.dart';
 import '../../auth/data/kakao_auth_client.dart';
 import '../../auth/data/models/login_method.dart';
 import '../../auth/data/token_storage.dart';
+import '../../room/data/weather_region_store.dart';
 import 'models/settings_account.dart';
 
 /// 설정 화면이 쓰는 기능 모음. 화면은 이 틀만 알아요.
@@ -29,6 +30,16 @@ abstract class SettingsService {
   /// 그 로그인을 취소하면 false를 돌려줘요. (탈퇴하지 않음)
   /// 자체 계정은 [password]가 필요해요.
   Future<bool> withdraw(SettingsAccount account, {String? password});
+
+  /// 날씨 맞춤 배경 지역. 꺼져 있으면 null
+  Future<WeatherRegion?> readWeatherRegion(SettingsAccount account);
+
+  /// 날씨 맞춤 배경 지역 저장. null이면 날씨 맞춤 배경을 꺼요.
+  /// 실패하면 [SettingsException]
+  Future<void> saveWeatherRegion(
+    SettingsAccount account,
+    WeatherRegion? region,
+  );
 }
 
 /// 화면에 그대로 보여줄 수 있는 오류
@@ -67,7 +78,9 @@ class ApiSettingsService implements SettingsService {
     KakaoAuthClient? kakaoAuthClient,
     GoogleAuthClient? googleAuthClient,
     Future<String> Function()? readAppVersion,
+    WeatherRegionStore weatherRegionStore = const WeatherRegionStore(),
   }) : _api = api ?? memberApi,
+       _weatherRegions = weatherRegionStore,
        // 비회원 탈퇴 한 번만 쓰는 연결이에요. 비회원 방 화면과 동시에 쓰지 않아요.
        _guestApi = guestApi ?? MemberApi(tokens: TokenStorage.guest()),
        _kakao = kakaoAuthClient ?? KakaoAuthClient(),
@@ -82,6 +95,7 @@ class ApiSettingsService implements SettingsService {
   final KakaoAuthClient _kakao;
   final GoogleAuthClient _google;
   final Future<String> Function() _readAppVersion;
+  final WeatherRegionStore _weatherRegions;
 
   static Future<String> _packageVersion() async =>
       (await PackageInfo.fromPlatform()).version;
@@ -92,9 +106,11 @@ class ApiSettingsService implements SettingsService {
       try {
         final me = await _api.request('GET', mePath);
         final nickname = me is Map ? me['nickname'] as String? : null;
+        final memberId = me is Map ? me['memberId'] : null;
         return SettingsAccount.member(
           nickname: nickname ?? '',
           loginMethod: await _api.tokens.getLoginMethod(),
+          memberId: memberId is num ? memberId.toInt() : null,
         );
       } on MemberApiException catch (e) {
         // 로그인 유지 기간(14일)이 지나 갱신이 거절되면 MemberApi가 기기의 토큰을 지워요.
@@ -114,6 +130,31 @@ class ApiSettingsService implements SettingsService {
 
   @override
   Future<String> appVersion() => _readAppVersion();
+
+  // 날씨 지역은 서버가 아니라 기기에 저장해요. (방 화면과 같은 WeatherRegionStore)
+  // 회원은 회원 번호 자리, 비회원은 비회원 자리에 따로 저장돼요.
+
+  @override
+  Future<WeatherRegion?> readWeatherRegion(SettingsAccount account) async {
+    if (!account.isGuest && account.memberId == null) return null;
+    return _weatherRegions.read(memberId: account.memberId);
+  }
+
+  @override
+  Future<void> saveWeatherRegion(
+    SettingsAccount account,
+    WeatherRegion? region,
+  ) async {
+    // 회원 번호를 모르면 비회원 자리에 잘못 저장될 수 있어서 막아요.
+    if (!account.isGuest && account.memberId == null) {
+      throw const SettingsException();
+    }
+    try {
+      await _weatherRegions.save(region, memberId: account.memberId);
+    } catch (_) {
+      throw const SettingsException('지역을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
+  }
 
   @override
   Future<void> logout() async {

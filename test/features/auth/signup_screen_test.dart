@@ -68,8 +68,8 @@ Future<void> _pumpSignup(WidgetTester tester, SignupService service) async {
         builder: (_, _) => const Scaffold(body: Text('login-target')),
       ),
       GoRoute(
-        path: AppRoutes.memberSetup,
-        builder: (_, _) => const Scaffold(body: Text('member-setup-target')),
+        path: AppRoutes.weatherRegion,
+        builder: (_, _) => const Scaffold(body: Text('weather-region-target')),
       ),
     ],
   );
@@ -388,7 +388,7 @@ void main() {
       expect(find.text('이메일 인증이 완료됐어요.'), findsNothing);
     });
 
-    testWidgets('모두 마치면 [가입 완료하기] → 가입 요청 → 회원 설정 화면', (tester) async {
+    testWidgets('모두 마치면 [가입 완료하기] → 가입 요청 → 날씨 지역(가입 마지막 단계)', (tester) async {
       final service = _RecordingService();
       await _pumpSignup(tester, service);
       await _enterNickname(tester);
@@ -420,8 +420,8 @@ void main() {
       expect(request.password, 'abcd123!');
       expect(request.email, 'me@toggle.com');
       expect(request.emailVerificationToken, 'fake-verification-token');
-      // 가입하면 바로 로그인 상태 → 다시 로그인하지 않고 회원 설정으로 가요.
-      expect(find.text('member-setup-target'), findsOneWidget);
+      // 가입하면 바로 로그인 상태 → 다시 로그인하지 않고 가입 마지막 단계(날씨 지역)로 가요.
+      expect(find.text('weather-region-target'), findsOneWidget);
     });
   });
 
@@ -444,10 +444,10 @@ void main() {
       await tester.pump();
       expect(find.text('login-target'), findsNothing);
 
-      // 응답이 오면 원래대로 회원 설정으로 가요.
+      // 응답이 오면 원래대로 가입 마지막 단계(날씨 지역)로 가요.
       service.response.complete(FakeSignupService.fakeResponse);
       await tester.pumpAndSettle();
-      expect(find.text('member-setup-target'), findsOneWidget);
+      expect(find.text('weather-region-target'), findsOneWidget);
     });
 
     testWidgets('가입이 실패하면 다시 뒤로 갈 수 있다', (tester) async {

@@ -61,6 +61,7 @@ class SettingsTile extends StatelessWidget {
     this.value,
     this.titleColor,
     this.showChevron = true,
+    this.trailing,
   });
 
   final String title;
@@ -73,6 +74,9 @@ class SettingsTile extends StatelessWidget {
   /// 제목 색 (로그아웃은 주황색)
   final Color? titleColor;
   final bool showChevron;
+
+  /// 오른쪽 끝에 직접 넣을 위젯 (예: 스위치). 있으면 화살표·글자 대신 보여줘요.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +107,9 @@ class SettingsTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (value != null)
+              if (trailing != null)
+                trailing!
+              else if (value != null)
                 Text(value, style: SettingsStyle.rowValue)
               else if (showChevron && onTap != null)
                 const Icon(
@@ -114,6 +120,45 @@ class SettingsTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 켜고 끄는 줄: 제목(+작은 설명) + 오른쪽 스위치. 줄 어디를 눌러도 스위치가 바뀌어요.
+class SettingsSwitchTile extends StatelessWidget {
+  const SettingsSwitchTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+
+  /// null이면 잠겨서 누를 수 없어요. (저장 중)
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
+    return SettingsTile(
+      title: title,
+      subtitle: subtitle,
+      showChevron: false,
+      onTap: onChanged == null ? null : () => onChanged(!value),
+      trailing: Switch(
+        value: value,
+        onChanged: onChanged,
+        activeThumbColor: AppColors.white,
+        activeTrackColor: SettingsStyle.accent,
+        // 꺼졌을 때는 회색 바탕 + 흰 동그라미 (테마 기본색은 갈색이라 바꿔요)
+        inactiveThumbColor: AppColors.white,
+        inactiveTrackColor: AppColors.disabled,
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
     );
   }

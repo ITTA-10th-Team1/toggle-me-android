@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:toggle_me/features/room/data/weather_region_store.dart';
 import 'package:toggle_me/features/settings/data/models/settings_account.dart';
 import 'package:toggle_me/features/settings/data/settings_service.dart';
 
@@ -18,6 +19,11 @@ class FakeSettingsService implements SettingsService {
 
   /// false면 카카오·구글 재로그인을 취소한 상황이에요.
   bool withdrawCompletes = true;
+
+  /// 저장된 날씨 지역 (null이면 꺼짐)
+  WeatherRegion? weatherRegion;
+  Object? weatherSaveError;
+  final weatherSaves = <WeatherRegion?>[];
 
   int logoutCount = 0;
   final passwordChanges = <({String current, String next})>[];
@@ -58,5 +64,20 @@ class FakeSettingsService implements SettingsService {
     final error = withdrawError;
     if (error != null) throw error;
     return withdrawCompletes;
+  }
+
+  @override
+  Future<WeatherRegion?> readWeatherRegion(SettingsAccount account) async =>
+      weatherRegion;
+
+  @override
+  Future<void> saveWeatherRegion(
+    SettingsAccount account,
+    WeatherRegion? region,
+  ) async {
+    weatherSaves.add(region);
+    final error = weatherSaveError;
+    if (error != null) throw error;
+    weatherRegion = region;
   }
 }

@@ -4,11 +4,13 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toggle_me/core/network/member_api.dart';
 import 'package:toggle_me/features/auth/data/google_auth_client.dart';
 import 'package:toggle_me/features/auth/data/kakao_auth_client.dart';
 import 'package:toggle_me/features/auth/data/models/login_method.dart';
 import 'package:toggle_me/features/auth/data/token_storage.dart';
+import 'package:toggle_me/features/room/data/weather_region_store.dart';
 import 'package:toggle_me/features/settings/data/models/settings_account.dart';
 import 'package:toggle_me/features/settings/data/settings_service.dart';
 
@@ -128,6 +130,14 @@ void main() {
       expect(account.nickname, '토글이');
       expect(account.loginMethod, LoginMethod.local);
       expect(account.isGuest, isFalse);
+    });
+
+    test('회원 번호도 같이 읽는다 (날씨 지역 저장용)', () async {
+      adapter = _Adapter((_) => (200, {'memberId': 7, 'nickname': '토글이'}));
+
+      final account = await service().load();
+
+      expect(account.memberId, 7);
     });
 
     test('회원 토큰이 없고 비회원 토큰이 있으면 비회원이다', () async {
@@ -317,6 +327,54 @@ void main() {
         throwsA(isA<SettingsException>()),
       );
       expect(adapter.requests, isEmpty);
+    });
+  });
+
+  group('날씨 지역', () {
+    const seoul = (
+      province: '서울특별시',
+      district: '종로구',
+      lat: 37.5704,
+      lon: 126.9816,
+    );
+    const store = WeatherRegionStore();
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('회원은 내 회원 번호 자리에 저장하고 읽는다', () async {
+      const me = SettingsAccount.member(nickname: '토글이', memberId: 7);
+
+      await service().saveWeatherRegion(me, seoul);
+
+      expect(await service().readWeatherRegion(me), seoul);
+      // 방 화면이 읽는 자리와 같아요.
+      expect(await store.read(memberId: 7), seoul);
+      expect(await store.read(memberId: null), isNull);
+    });
+
+    test('null을 저장하면 지워져서 날씨가 꺼진다', () async {
+      const me = SettingsAccount.member(nickname: '토글이', memberId: 7);
+      await store.save(seoul, memberId: 7);
+
+      await service().saveWeatherRegion(me, null);
+
+      expect(await store.read(memberId: 7), isNull);
+    });
+
+    test('비회원은 비회원 자리에 저장한다', () async {
+      await service().saveWeatherRegion(const SettingsAccount.guest(), seoul);
+
+      expect(await store.read(memberId: null), seoul);
+    });
+
+    test('회원 번호를 모르면 비회원 자리에 저장하지 않고 오류를 낸다', () async {
+      const me = SettingsAccount.member(nickname: '토글이');
+
+      await expectLater(
+        service().saveWeatherRegion(me, seoul),
+        throwsA(isA<SettingsException>()),
+      );
+      expect(await store.read(memberId: null), isNull);
     });
   });
 }
