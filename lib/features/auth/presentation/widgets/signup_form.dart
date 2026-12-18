@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_notice.dart';
 import '../../data/email_format.dart';
 import '../../data/models/auth_error_code.dart';
 import '../../data/models/signup_request.dart';
+import '../../data/password_rule.dart';
 import '../../data/signup_service.dart';
 import 'primary_button.dart';
 import 'signup_fields.dart';
@@ -37,11 +38,6 @@ class _SignupFormState extends State<SignupForm> {
 
   /// 아이디: 영문 소문자, 숫자 4~12자
   static final _idPattern = RegExp(r'^[a-z0-9]{4,12}$');
-
-  /// 비밀번호: 영문·숫자·특수문자를 모두 포함한 8~16자 (공백 불가)
-  static final _passwordPattern = RegExp(
-    r'^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9])\S{8,16}$',
-  );
 
   static const emailFormatError = '알맞은 이메일 형식이 아니에요.';
 
@@ -97,7 +93,7 @@ class _SignupFormState extends State<SignupForm> {
 
   bool get _nicknameValid => _nicknamePattern.hasMatch(_nickname);
   bool get _idValid => _idPattern.hasMatch(_id);
-  bool get _passwordValid => _passwordPattern.hasMatch(_password);
+  bool get _passwordValid => PasswordRule.isValid(_password);
   bool get _passwordMatches => _passwordConfirmController.text == _password;
   bool get _emailValid => EmailFormat.isValid(_email);
 
@@ -540,7 +536,7 @@ class _SignupFormState extends State<SignupForm> {
       const SizedBox(height: SignupStyle.fieldToHelper),
       // 처음에는 시안의 안내 문구, 입력을 시작하면 조건 체크 표시 (UT 피드백)
       if (_password.isEmpty)
-        const SignupHelper('영문, 숫자, 특수문자 포함 8~16자')
+        const SignupHelper(PasswordRule.guide)
       else
         SignupChecklist(
           items: [

@@ -1,0 +1,55 @@
+import 'package:toggle_me/features/settings/data/models/settings_account.dart';
+import 'package:toggle_me/features/settings/data/settings_service.dart';
+
+/// 서버 대신 정해진 값을 돌려주는 가짜 설정 서비스. 불린 기능을 기록해요.
+class FakeSettingsService implements SettingsService {
+  FakeSettingsService(this.account);
+
+  SettingsAccount account;
+  Object? loadError;
+  Object? logoutError;
+  Object? passwordError;
+  Object? withdrawError;
+
+  /// false면 카카오·구글 재로그인을 취소한 상황이에요.
+  bool withdrawCompletes = true;
+
+  int logoutCount = 0;
+  final passwordChanges = <({String current, String next})>[];
+  final withdrawals = <({SettingsAccount account, String? password})>[];
+
+  @override
+  Future<SettingsAccount> load() async {
+    final error = loadError;
+    if (error != null) throw error;
+    return account;
+  }
+
+  @override
+  Future<String> appVersion() async => '1.0.0';
+
+  @override
+  Future<void> logout() async {
+    logoutCount++;
+    final error = logoutError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    passwordChanges.add((current: currentPassword, next: newPassword));
+    final error = passwordError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<bool> withdraw(SettingsAccount account, {String? password}) async {
+    withdrawals.add((account: account, password: password));
+    final error = withdrawError;
+    if (error != null) throw error;
+    return withdrawCompletes;
+  }
+}

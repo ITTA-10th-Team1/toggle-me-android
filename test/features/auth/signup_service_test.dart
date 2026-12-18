@@ -7,6 +7,7 @@ import 'package:toggle_me/features/auth/data/auth_api_client.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
 import 'package:toggle_me/features/auth/data/models/signup_request.dart';
 import 'package:toggle_me/features/auth/data/signup_service.dart';
+import 'package:toggle_me/features/auth/data/models/login_method.dart';
 import 'package:toggle_me/features/auth/data/token_storage.dart';
 import 'package:toggle_me/features/auth/data/models/onboarding_step.dart';
 
@@ -14,6 +15,7 @@ import 'package:toggle_me/features/auth/data/models/onboarding_step.dart';
 class _FakeTokenStorage extends TokenStorage {
   String? accessToken;
   String? refreshToken;
+  LoginMethod? loginMethod;
 
   @override
   Future<void> saveTokens({
@@ -22,6 +24,11 @@ class _FakeTokenStorage extends TokenStorage {
   }) async {
     this.accessToken = accessToken;
     this.refreshToken = refreshToken;
+  }
+
+  @override
+  Future<void> saveLoginMethod(LoginMethod method) async {
+    loginMethod = method;
   }
 }
 
@@ -167,6 +174,7 @@ void main() {
     expect(response.onboardingStep, OnboardingStep.profile);
     expect(_tokens.accessToken, 'a');
     expect(_tokens.refreshToken, 'r');
+    expect(_tokens.loginMethod, LoginMethod.local);
     expect(adapter.path, '/api/v1/auth/signup');
     expect(adapter.sentBody, {
       'loginId': 'toggle01',
