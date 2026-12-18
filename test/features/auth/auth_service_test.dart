@@ -5,6 +5,7 @@ import 'package:toggle_me/features/auth/data/google_auth_client.dart';
 import 'package:toggle_me/features/auth/data/kakao_auth_client.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
 import 'package:toggle_me/features/auth/data/models/onboarding_step.dart';
+import 'package:toggle_me/features/auth/data/models/login_method.dart';
 import 'package:toggle_me/features/auth/data/token_storage.dart';
 
 /// 실제 카카오 SDK 대신 쓰는 가짜. [token]이 null이면 '사용자가 취소'한 상황이에요.
@@ -51,6 +52,7 @@ class _FakeAuthApiClient extends AuthApiClient {
 class _FakeTokenStorage extends TokenStorage {
   String? accessToken;
   String? refreshToken;
+  LoginMethod? loginMethod;
 
   @override
   Future<void> saveTokens({
@@ -59,6 +61,11 @@ class _FakeTokenStorage extends TokenStorage {
   }) async {
     this.accessToken = accessToken;
     this.refreshToken = refreshToken;
+  }
+
+  @override
+  Future<void> saveLoginMethod(LoginMethod method) async {
+    loginMethod = method;
   }
 }
 
@@ -98,6 +105,8 @@ void main() {
       expect(response.onboardingStep, OnboardingStep.done);
       expect(storage.accessToken, 'access-1');
       expect(storage.refreshToken, 'refresh-1');
+      // 설정 화면에서 쓰려고 로그인 방식도 저장해요.
+      expect(storage.loginMethod, LoginMethod.local);
     });
 
     test('실패하면 오류를 그대로 전달하고 토큰은 저장하지 않는다', () async {
@@ -143,6 +152,7 @@ void main() {
       expect(response!.onboardingStep, OnboardingStep.profile);
       expect(storage.accessToken, 'access-2');
       expect(storage.refreshToken, 'refresh-2');
+      expect(storage.loginMethod, LoginMethod.kakao);
     });
 
     test('사용자가 취소하면 서버 요청 없이 null을 돌려준다', () async {
@@ -175,6 +185,7 @@ void main() {
       expect(response!.onboardingStep, OnboardingStep.profile);
       expect(storage.accessToken, 'access-2');
       expect(storage.refreshToken, 'refresh-2');
+      expect(storage.loginMethod, LoginMethod.google);
     });
 
     test('사용자가 취소하면 서버 요청 없이 null을 돌려준다', () async {

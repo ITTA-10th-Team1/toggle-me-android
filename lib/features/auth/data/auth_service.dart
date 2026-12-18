@@ -1,6 +1,7 @@
 import 'auth_api_client.dart';
 import 'google_auth_client.dart';
 import 'kakao_auth_client.dart';
+import 'models/login_method.dart';
 import 'models/login_response.dart';
 import 'token_storage.dart';
 
@@ -36,7 +37,7 @@ class AuthService {
       'loginId': id,
       'password': password,
     });
-    return _saveAndReturn(json);
+    return _saveAndReturn(json, LoginMethod.local);
   }
 
   /// 카카오 로그인 (POST /api/v1/auth/oauth/kakao)
@@ -49,7 +50,7 @@ class AuthService {
     final json = await _apiClient.post(kakaoLoginPath, {
       'accessToken': kakaoAccessToken,
     });
-    return _saveAndReturn(json);
+    return _saveAndReturn(json, LoginMethod.kakao);
   }
 
   Future<void> loginWithNaver() async {
@@ -64,16 +65,20 @@ class AuthService {
     if (idToken == null) return null; // 취소
 
     final json = await _apiClient.post(googleLoginPath, {'idToken': idToken});
-    return _saveAndReturn(json);
+    return _saveAndReturn(json, LoginMethod.google);
   }
 
-  /// 응답을 읽고, 받은 토큰을 기기에 저장해요.
-  Future<LoginResponse> _saveAndReturn(Map<String, dynamic> json) async {
+  /// 응답을 읽고, 받은 토큰과 로그인 방식을 기기에 저장해요.
+  Future<LoginResponse> _saveAndReturn(
+    Map<String, dynamic> json,
+    LoginMethod method,
+  ) async {
     final response = LoginResponse.fromJson(json);
     await _tokenStorage.saveTokens(
       accessToken: response.accessToken,
       refreshToken: response.refreshToken,
     );
+    await _tokenStorage.saveLoginMethod(method);
     return response;
   }
 }

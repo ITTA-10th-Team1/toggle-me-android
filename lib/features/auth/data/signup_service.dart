@@ -1,5 +1,6 @@
 import 'auth_api_client.dart';
 import 'models/auth_error_code.dart';
+import 'models/login_method.dart';
 import 'models/login_response.dart';
 import 'models/onboarding_step.dart';
 import 'models/signup_request.dart';
@@ -88,6 +89,7 @@ class ApiSignupService implements SignupService {
       accessToken: response.accessToken,
       refreshToken: response.refreshToken,
     );
+    await _tokenStorage.saveLoginMethod(LoginMethod.local);
     return response;
   }
 }
