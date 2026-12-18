@@ -71,6 +71,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
     }
   }
 
+  /// 프로필 편집으로 가요. 저장하고 돌아오면(true) 새 닉네임을 다시 불러와요.
+  Future<void> _openProfileEdit(MyPageData data) async {
+    final saved = await context.push<bool>(
+      AppRoutes.mypageProfile,
+      extra: data.nickname,
+    );
+    if (saved == true && mounted) _load();
+  }
+
   void _openAllTags(MyPageData data) {
     context.push(AppRoutes.mypageHashtags, extra: data.tags);
   }
@@ -148,7 +157,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ProfileCard(nickname: data.nickname),
+          _ProfileCard(
+            nickname: data.nickname,
+            onEdit: () => _openProfileEdit(data),
+          ),
           const SizedBox(height: 24),
           _SectionHeader(
             title: '내 취향 해시태그',
@@ -201,9 +213,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
 /// 프로필 카드: 사진 + 닉네임 + 편집 버튼
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.nickname});
+  const _ProfileCard({required this.nickname, required this.onEdit});
 
   final String nickname;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -229,8 +242,7 @@ class _ProfileCard extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           TextButton(
-            // TODO(mypage): 프로필 편집(사진·닉네임) 화면이 생기면 연결
-            onPressed: () => showAppNotice(context, '프로필 편집은 준비 중이에요.'),
+            onPressed: onEdit,
             style: TextButton.styleFrom(
               backgroundColor: MyPageStyle.circleButton,
               foregroundColor: AppColors.textPrimary,

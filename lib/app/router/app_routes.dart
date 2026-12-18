@@ -21,5 +21,8 @@ class AppRoutes {
 
   static const mypage = '/mypage';
   static const mypageHashtags = '/mypage/hashtags';
+
+  /// 프로필 편집 (마이페이지 [편집])
+  static const mypageProfile = '/mypage/profile';
   static const notifications = '/notifications';
 }
