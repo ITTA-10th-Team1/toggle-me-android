@@ -81,7 +81,18 @@ class _PasswordChangeScreenState extends State<PasswordChangeScreen> {
   String? get _confirmError =>
       _confirm.isNotEmpty && !_confirmMatches ? '새 비밀번호가 일치하지 않아요.' : null;
 
+  /// ←·휴대폰 뒤로가기. 요청 중에는 막아요.
+  /// 기다리는 동안 나가서 로그아웃하거나 다른 계정으로 로그인하면,
+  /// 늦게 온 응답이 예전 계정의 새 토큰을 저장해 버릴 수 있어서예요.
   void _goBack() {
+    if (_isSubmitting) {
+      showAppNotice(context, '요청을 처리하고 있어요. 잠시만 기다려 주세요.');
+      return;
+    }
+    _leave();
+  }
+
+  void _leave() {
     if (context.canPop()) {
       context.pop();
     } else {
@@ -103,7 +114,7 @@ class _PasswordChangeScreenState extends State<PasswordChangeScreen> {
       );
       if (!mounted) return;
       showAppNotice(context, '비밀번호를 바꿨어요.');
-      _goBack();
+      _leave();
     } on PasswordChangeException catch (e) {
       if (!mounted) return;
       if (e.isCurrentPasswordWrong) {
@@ -120,87 +131,93 @@ class _PasswordChangeScreenState extends State<PasswordChangeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: SettingsStyle.background,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: SettingsStyle.sidePadding,
-          ),
-          child: Column(
-            children: [
-              SettingsTopBar(title: '비밀번호 변경', onBack: _goBack),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.only(top: 12, bottom: 24),
-                  children: [
-                    _PasswordField(
-                      label: '현재 비밀번호',
-                      hintText: '현재 비밀번호를 입력하세요',
-                      controller: _currentController,
-                      errorText: _currentError,
-                      maxLength: 72,
-                      onChanged: (_) {
-                        // 다시 입력하면 지난 오류는 지워요.
-                        if (_currentError != null) {
-                          setState(() => _currentError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    _PasswordField(
-                      label: '새 비밀번호',
-                      hintText: PasswordRule.guide,
-                      controller: _newController,
-                      focusNode: _newFocus,
-                      errorText: _newError,
-                      maxLength: PasswordRule.maxLength,
-                    ),
-                    const SizedBox(height: 24),
-                    _PasswordField(
-                      label: '새 비밀번호 확인',
-                      hintText: '한 번 더 입력하세요',
-                      controller: _confirmController,
-                      errorText: _confirmError,
-                      maxLength: PasswordRule.maxLength,
-                      onSubmitted: (_) => _submit(),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: FilledButton(
-                    onPressed: _canSubmit ? _submit : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: SettingsStyle.accent,
-                      foregroundColor: AppColors.textPrimary,
-                      disabledBackgroundColor: AppColors.disabled,
-                      disabledForegroundColor: AppColors.textHint,
-                      shape: const StadiumBorder(),
-                    ),
-                    child: _isSubmitting
-                        ? const SizedBox.square(
-                            dimension: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: AppColors.textPrimary,
-                            ),
-                          )
-                        : const Text(
-                            '변경하기',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+    return PopScope(
+      canPop: !_isSubmitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
+        backgroundColor: SettingsStyle.background,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SettingsStyle.sidePadding,
+            ),
+            child: Column(
+              children: [
+                SettingsTopBar(title: '비밀번호 변경', onBack: _goBack),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(top: 12, bottom: 24),
+                    children: [
+                      _PasswordField(
+                        label: '현재 비밀번호',
+                        hintText: '현재 비밀번호를 입력하세요',
+                        controller: _currentController,
+                        errorText: _currentError,
+                        maxLength: 72,
+                        onChanged: (_) {
+                          // 다시 입력하면 지난 오류는 지워요.
+                          if (_currentError != null) {
+                            setState(() => _currentError = null);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                      _PasswordField(
+                        label: '새 비밀번호',
+                        hintText: PasswordRule.guide,
+                        controller: _newController,
+                        focusNode: _newFocus,
+                        errorText: _newError,
+                        maxLength: PasswordRule.maxLength,
+                      ),
+                      const SizedBox(height: 24),
+                      _PasswordField(
+                        label: '새 비밀번호 확인',
+                        hintText: '한 번 더 입력하세요',
+                        controller: _confirmController,
+                        errorText: _confirmError,
+                        maxLength: PasswordRule.maxLength,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: FilledButton(
+                      onPressed: _canSubmit ? _submit : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: SettingsStyle.accent,
+                        foregroundColor: AppColors.textPrimary,
+                        disabledBackgroundColor: AppColors.disabled,
+                        disabledForegroundColor: AppColors.textHint,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: _isSubmitting
+                          ? const SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: AppColors.textPrimary,
+                              ),
+                            )
+                          : const Text(
+                              '변경하기',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

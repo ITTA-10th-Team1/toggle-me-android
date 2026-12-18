@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -106,5 +108,54 @@ void main() {
 
     expect(find.text('현재 비밀번호가 올바르지 않습니다.'), findsOneWidget);
     expect(find.text('비밀번호 변경'), findsOneWidget);
+  });
+
+  group('요청 중 뒤로가기', () {
+    Future<FakeSettingsService> submitAndWait(WidgetTester tester) async {
+      final service = await openScreen(tester);
+      service.gate = Completer<void>();
+      await tester.enterText(field(0), 'old1234!');
+      await tester.enterText(field(1), 'new1234!');
+      await tester.enterText(field(2), 'new1234!');
+      await tester.pump();
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+      return service;
+    }
+
+    Future<void> tryBothBacks(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pump();
+    }
+
+    testWidgets('요청 중에는 ←와 휴대폰 뒤로가기를 막고, 성공하면 설정으로 간다', (tester) async {
+      final service = await submitAndWait(tester);
+
+      await tryBothBacks(tester);
+      expect(find.text('SETTINGS'), findsNothing);
+      expect(find.text('요청을 처리하고 있어요. 잠시만 기다려 주세요.'), findsWidgets);
+
+      service.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('SETTINGS'), findsOneWidget);
+    });
+
+    testWidgets('요청이 실패하면 다시 뒤로 갈 수 있다', (tester) async {
+      final service = await submitAndWait(tester);
+      service.passwordError = const SettingsException();
+
+      await tryBothBacks(tester);
+      expect(find.text('SETTINGS'), findsNothing);
+
+      service.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('SETTINGS'), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('SETTINGS'), findsOneWidget);
+    });
   });
 }

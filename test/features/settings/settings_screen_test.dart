@@ -197,6 +197,29 @@ void main() {
       expect(find.text('LOGIN'), findsOneWidget);
     });
 
+    testWidgets('기기 저장소 오류가 나면 로딩을 끝내고 다시 시도할 수 있다', (tester) async {
+      final service = FakeSettingsService(local)
+        ..logoutError = Exception('storage');
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('로그아웃'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '로그아웃'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('LOGIN'), findsNothing);
+      expect(find.text('로그아웃하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+
+      // 다시 시도하면 이번에는 로그아웃돼요.
+      service.logoutError = null;
+      await tester.tap(find.text('로그아웃').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '로그아웃'));
+      await tester.pumpAndSettle();
+      expect(service.logoutCount, 2);
+      expect(find.text('LOGIN'), findsOneWidget);
+    });
+
     testWidgets('취소하면 로그아웃하지 않는다', (tester) async {
       final service = FakeSettingsService(local);
       await openSettings(tester, service);
