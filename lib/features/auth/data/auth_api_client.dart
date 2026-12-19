@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
 import 'models/auth_error_code.dart';
 
 /// 인증 API에 요청을 보내는 담당.
@@ -12,10 +13,6 @@ import 'models/auth_error_code.dart';
 class AuthApiClient {
   AuthApiClient({Dio? dio}) : _dio = dio ?? _createDio();
 
-  /// 서버 주소는 코드에 직접 쓰지 않고, 실행할 때
-  /// --dart-define-from-file=dart_defines.json 으로 넣어요.
-  static const _baseUrl = String.fromEnvironment('API_BASE_URL');
-
   static const _timeout = Duration(seconds: 10);
 
   final Dio _dio;
@@ -23,7 +20,7 @@ class AuthApiClient {
   static Dio _createDio() {
     return Dio(
       BaseOptions(
-        baseUrl: _baseUrl,
+        baseUrl: ApiClient.apiBaseUrl,
         connectTimeout: _timeout, // 서버에 연결하기까지
         receiveTimeout: _timeout, // 응답을 다 받기까지
         contentType: Headers.jsonContentType,
@@ -52,6 +49,29 @@ class AuthApiClient {
     }
   }
 
+  /// 주소 뒤에 값을 붙여(?key=value) GET 요청을 보내고, 응답 JSON을 돌려줘요.
+  /// 실패하면 [AuthException]을 던져요.
+  Future<Map<String, dynamic>> get(
+    String path,
+    Map<String, dynamic> query,
+  ) async {
+    _ensureBaseUrl();
+
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        path,
+        queryParameters: query,
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const AuthException(AuthErrorCode.unknown, _unknownMessage);
+      }
+      return data;
+    } on DioException catch (e) {
+      throw authExceptionFromDio(e);
+    }
+  }
+
   /// 응답 본문이 없는 API(204 No Content)에 POST 요청을 보내요.
   /// 예: 이메일 인증 코드 발송. 실패하면 [AuthException]을 던져요.
   Future<void> postWithoutResponse(
@@ -62,6 +82,27 @@ class AuthApiClient {
 
     try {
       await _dio.post<void>(path, data: body);
+    } on DioException catch (e) {
+      throw authExceptionFromDio(e);
+    }
+  }
+
+  /// 로그인 토큰을 붙여 DELETE 요청을 보내요. (응답 본문 없음, 204)
+  /// 기기에 저장한 토큰이 아니라 [accessToken]을 그대로 써요.
+  /// 예: 웹 회원 탈퇴. 실패하면 [AuthException]을 던져요.
+  Future<void> deleteWithToken(
+    String path,
+    Map<String, dynamic> body, {
+    required String accessToken,
+  }) async {
+    _ensureBaseUrl();
+
+    try {
+      await _dio.delete<void>(
+        path,
+        data: body,
+        options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+      );
     } on DioException catch (e) {
       throw authExceptionFromDio(e);
     }

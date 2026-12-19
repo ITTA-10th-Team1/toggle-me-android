@@ -37,6 +37,14 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   bool get _fridge => widget.tutorial?.furnitureCode == 'fridge';
   bool get _hasRecommendations => _mirror || _fridge;
 
+  void _expandTutorialRecord() {
+    if (_isRecommendationExpanded) return;
+    setState(() => _isRecommendationExpanded = true);
+    if (_fridge) {
+      ref.read(itemDetailProvider.notifier).fetchRecommendations(widget.itemId);
+    }
+  }
+
   CoachStep? _coach(ItemDetailState state) {
     final item = state.item;
     if (widget.tutorial == null || item == null) return null;
@@ -47,6 +55,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           _recommendation,
           '방금 남긴 기록을 눌러 펼쳐볼까요?',
           above: true,
+          onNext: _expandTutorialRecord,
         );
       }
       return CoachStep(
@@ -64,6 +73,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
         _recommendation,
         '추천 아이템 목록을 눌러 펼쳐볼까요?\nAI가 비슷한 아이템들을 찾았어요.',
         above: true,
+        onNext: _expandTutorialRecord,
       );
     }
     final empty = _mirror

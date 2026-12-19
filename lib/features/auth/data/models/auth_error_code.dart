@@ -16,6 +16,12 @@ class AuthErrorCode {
   /// 502: 카카오 서버 통신 오류. 재시도 가능
   static const kakaoApiError = 'KAKAO_API_ERROR';
 
+  /// 401: 구글 ID 토큰이 만료·위조됐거나, 서버에 등록된 우리 앱용 토큰이 아님
+  static const invalidGoogleToken = 'INVALID_GOOGLE_TOKEN';
+
+  /// 502: 구글 서버 통신 오류. 재시도 가능
+  static const googleApiError = 'GOOGLE_API_ERROR';
+
   /// 401: Refresh Token이 없음·만료·폐기·이미 사용됨
   static const invalidRefreshToken = 'INVALID_REFRESH_TOKEN';
 

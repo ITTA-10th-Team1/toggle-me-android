@@ -2,15 +2,16 @@ import '../../../core/widgets/app_notice.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_routes.dart';
 import '../data/auth_service.dart';
+import '../data/google_auth_client.dart';
 import '../data/kakao_auth_client.dart';
 import '../data/models/auth_error_code.dart';
 import '../data/models/login_response.dart';
 import '../data/models/onboarding_step.dart';
-import '../../../app/theme/app_colors.dart';
 import 'widgets/login_style.dart';
 import 'widgets/login_text_field.dart';
 import 'widgets/primary_button.dart';
@@ -27,9 +28,9 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // ACC-01: MVP에서는 카카오만 보여줘요.
-  // 네이버·구글 버튼 코드는 그대로 있어서, MVP 이후 이 목록에 추가하면 다시 보여요.
-  static const _visibleSocialTypes = [SocialType.kakao];
+  // 피그마 '로그인 (카카오·구글)': 카카오와 구글만 보여줘요.
+  // 네이버 버튼 코드는 그대로 있어서, 나중에 이 목록에 추가하면 다시 보여요.
+  static const _visibleSocialTypes = [SocialType.kakao, SocialType.google];
 
   final _formKey = GlobalKey<FormState>();
   final _idController = TextEditingController();
@@ -94,11 +95,11 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       switch (type) {
         case SocialType.kakao:
-          await _onKakaoPressed();
+          await _loginWithSocial(_authService.loginWithKakao);
         case SocialType.naver:
           await _authService.loginWithNaver();
         case SocialType.google:
-          await _authService.loginWithGoogle();
+          await _loginWithSocial(_authService.loginWithGoogle);
       }
     } on UnimplementedError catch (e) {
       _showMessage(e.message ?? '준비 중이에요.');
@@ -106,6 +107,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _showMessage(e.toString());
     } on KakaoAppKeyMissingException catch (e) {
       _showMessage(e.toString());
+    } on GoogleLoginUnavailableException catch (e) {
+      _showMessage(e.message);
     } on AuthException catch (e) {
       _showMessage(e.message);
     } catch (e) {
@@ -113,11 +116,12 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _onKakaoPressed() async {
+  /// 카카오·구글 로그인 공통: 로딩 표시 → 로그인 → 다음 화면
+  Future<void> _loginWithSocial(Future<LoginResponse?> Function() login) async {
     setState(() => _isLoading = true);
     try {
-      final response = await _authService.loginWithKakao();
-      // 설계서 상태 5: 카카오 인증 취소 → 오류 메시지 없이 로그인 화면 유지
+      final response = await login();
+      // 설계서 상태 5: 인증 취소 → 오류 메시지 없이 로그인 화면 유지
       if (response == null) return;
       _goNextScreen(response);
     } finally {
@@ -164,63 +168,92 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ───────── 화면 ─────────
 
+  /// 화면이 짧으면 줄어드는 여백 (UT 피드백: 갤럭시 S26 등에서 회원가입 버튼이 화면 밖으로 밀림)
+  /// 공간이 넉넉하면 피그마 값 그대로, 모자라면 여백끼리 같은 비율로 줄어들어요.
+  /// (flex를 여백 크기로 줘서, 큰 여백일수록 더 많이 줄어요.)
+  static Widget _gap(double height) => Flexible(
+    flex: height.round(),
+    child: SizedBox(height: height),
+  );
+
+  /// 여백을 다 줄여도 이보다 짧으면 줄이지 않고 스크롤해요. (가로 화면 등)
+  static const _minLayoutHeight = 600.0;
+
   @override
   Widget build(BuildContext context) {
+    // 키보드가 올라와도 여백이 출렁이지 않게, 키보드를 뺀 화면 높이를 기준으로 해요.
+    final media = MediaQuery.of(context);
+    final screenHeight =
+        media.size.height - media.padding.top - media.padding.bottom;
+    final layoutHeight = screenHeight < _minLayoutHeight
+        ? _minLayoutHeight
+        : screenHeight;
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(
+            horizontal: LoginStyle.screenPadding,
+          ),
           child: Form(
             key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildBackButton(),
-                const SizedBox(height: LoginStyle.backToLogo),
-                _buildHeader(),
-                const SizedBox(height: LoginStyle.introToId),
-                LoginTextField(
-                  controller: _idController,
-                  hintText: '아이디 입력',
-                  icon: Icons.person_outline,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.next,
-                  // 화면설계서 4번: 영문 소문자(a~z), 숫자(0~9)만 입력 가능
-                  // 대문자, 공백, 특수문자는 눌러도 입력되지 않아요.
-                  // TODO: 백엔드 아이디 형식(이메일?) 팀 확인 후 맞추기
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[a-z0-9]')),
-                  ],
-                  validator: _validateId,
-                ),
-                const SizedBox(height: LoginStyle.idToPassword),
-                LoginTextField(
-                  controller: _passwordController,
-                  hintText: '비밀번호 입력',
-                  icon: Icons.lock_outline,
-                  isPassword: true,
-                  textInputAction: TextInputAction.done,
-                  validator: _validatePassword,
-                ),
-                const SizedBox(height: LoginStyle.passwordToFind),
-                _buildOptionsRow(),
-                const SizedBox(height: LoginStyle.findToLogin),
-                PrimaryButton(
-                  text: '로그인',
-                  isLoading: _isLoading,
-                  // null을 넘기면 버튼이 비활성화(회색, 안 눌림)돼요.
-                  onPressed: _canLogin ? _onLoginPressed : null,
-                ),
-                const SizedBox(height: LoginStyle.loginToSns),
-                _buildSocialSection(),
-                const SizedBox(height: LoginStyle.kakaoToSignUp),
-                _buildSignUpRow(),
-                const SizedBox(height: 24),
-              ],
-            ),
+            child: SizedBox(height: layoutHeight, child: _buildContent()),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildContent() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildBackButton(),
+        _gap(LoginStyle.backToLogo),
+        _buildHeader(),
+        _gap(LoginStyle.introToId),
+        LoginTextField(
+          controller: _idController,
+          hintText: '아이디 입력',
+          icon: Icons.person_outline,
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+          // 화면설계서 4번: 영문 소문자(a~z), 숫자(0~9)만 입력 가능
+          // 대문자, 공백, 특수문자는 눌러도 입력되지 않아요.
+          // TODO: 백엔드 아이디 형식(이메일?) 팀 확인 후 맞추기
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[a-z0-9]')),
+          ],
+          validator: _validateId,
+        ),
+        const SizedBox(height: LoginStyle.idToPassword),
+        LoginTextField(
+          controller: _passwordController,
+          hintText: '비밀번호 입력',
+          icon: Icons.lock_outline,
+          isPassword: true,
+          textInputAction: TextInputAction.done,
+          validator: _validatePassword,
+          // 엔터를 누르면 바로 로그인해요.
+          onFieldSubmitted: (_) {
+            if (_canLogin) _onLoginPressed();
+          },
+        ),
+        const SizedBox(height: LoginStyle.passwordToFind),
+        _buildOptionsRow(),
+        _gap(LoginStyle.findToLogin),
+        PrimaryButton(
+          text: '로그인',
+          isLoading: _isLoading,
+          // null을 넘기면 버튼이 비활성화(회색, 안 눌림)돼요.
+          onPressed: _canLogin ? _onLoginPressed : null,
+        ),
+        _gap(LoginStyle.loginToSns),
+        _buildSocialSection(),
+        _gap(LoginStyle.kakaoToSignUp),
+        _buildSignUpRow(),
+        _gap(24),
+      ],
     );
   }
 
@@ -240,46 +273,56 @@ class _LoginScreenState extends State<LoginScreen> {
         style: IconButton.styleFrom(
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        icon: const Icon(Icons.arrow_back, color: AppColors.textSecondary),
+        icon: SvgPicture.asset(
+          'assets/images/img_common_back.svg',
+          width: LoginStyle.backIconSize,
+          height: LoginStyle.backIconSize,
+        ),
         onPressed: () => context.go(AppRoutes.onboarding),
       ),
     );
   }
 
   Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 피그마 기준 250x49. 이미지 비율이 달라도 찌그러지지 않게 contain 사용.
-        Image.asset(
-          'assets/images/img_login_logo.png',
-          width: LoginStyle.logoWidth,
-          height: LoginStyle.logoHeight,
-          fit: BoxFit.contain,
-          alignment: Alignment.centerLeft,
-          semanticLabel: 'Toggle me',
-        ),
-        const SizedBox(height: LoginStyle.logoToIntro),
-        Text('취향을 기록하고 발견하는\n공간형 아카이빙 서비스', style: LoginStyle.intro),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(left: LoginStyle.headerInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 피그마 기준 250x49. 이미지 비율이 달라도 찌그러지지 않게 contain 사용.
+          Image.asset(
+            'assets/images/img_login_logo.png',
+            width: LoginStyle.logoWidth,
+            height: LoginStyle.logoHeight,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            semanticLabel: 'Toggle me',
+          ),
+          const SizedBox(height: LoginStyle.logoToIntro),
+          Text('취향을 기록하고 발견하는\n공간형 아카이빙 서비스', style: LoginStyle.intro),
+        ],
+      ),
     );
   }
 
   Widget _buildOptionsRow() {
-    return Row(
-      children: [
-        // Spacer: 빈 공간을 채워서 '아이디·비밀번호 찾기'를 오른쪽 끝으로 밀어줘요.
-        const Spacer(),
-        TextButton(
-          onPressed: () => _showMessage('아이디·비밀번호 찾기는 준비 중이에요.'),
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return Padding(
+      padding: const EdgeInsets.only(right: LoginStyle.findInset),
+      child: Row(
+        children: [
+          // Spacer: 빈 공간을 채워서 '아이디·비밀번호 찾기'를 오른쪽 끝으로 밀어줘요.
+          const Spacer(),
+          TextButton(
+            onPressed: () => _showMessage('아이디·비밀번호 찾기는 준비 중이에요.'),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text('아이디·비밀번호 찾기', style: LoginStyle.findAccount),
           ),
-          child: Text('아이디·비밀번호 찾기', style: LoginStyle.findAccount),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -290,7 +333,7 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: LoginStyle.snsToKakao),
         Wrap(
           alignment: WrapAlignment.center,
-          spacing: 16,
+          spacing: LoginStyle.socialGap,
           children: [
             for (final type in _visibleSocialTypes)
               SocialLoginButton(
@@ -310,7 +353,8 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           Text('계정이 없으신가요?', style: LoginStyle.signUpQuestion),
           TextButton(
-            onPressed: () => context.go(AppRoutes.signup),
+            // 가입 전에 약관 동의부터 받아요.
+            onPressed: () => context.go(AppRoutes.termsAgreement),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               minimumSize: Size.zero,

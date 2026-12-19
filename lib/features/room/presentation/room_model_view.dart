@@ -10,7 +10,6 @@ import '../domain/room_weather.dart';
 import 'room_camera_config.dart';
 import 'room_lighting_config.dart';
 import 'room_scene_bridge.dart';
-import 'room_sky.dart';
 import 'room_weather_effect.dart';
 import 'room_web_view_stub.dart'
     if (dart.library.js_interop) 'room_web_view.dart';
@@ -278,8 +277,6 @@ class RoomModelViewState extends State<RoomModelView> {
             },
             relatedJs: '$roomWeatherEffect\n$bridge',
           ),
-        if (_loaded && !widget.editing && widget.weather?.hasSky == true)
-          Positioned.fill(child: RoomSky(weather: widget.weather!)),
         if (!_loaded)
           Container(
             padding: const EdgeInsets.all(16),

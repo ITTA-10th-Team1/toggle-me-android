@@ -134,6 +134,7 @@ class CoachStep {
     this.above = false,
     this.blockTarget = false,
     this.roomEdit = false,
+    this.busy = false,
   });
   final int number;
   final GlobalKey target;
@@ -141,7 +142,7 @@ class CoachStep {
   final String? action;
   final VoidCallback? onNext;
   final String? emphasis;
-  final bool above, blockTarget, roomEdit;
+  final bool above, blockTarget, roomEdit, busy;
 
   double get width => roomEdit
       ? 260
@@ -316,86 +317,7 @@ class _CoachCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (step.roomEdit) {
-      return SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Material(
-              color: AppColors.white,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${step.number}/5',
-                          style: AppTextStyles.caption.copyWith(
-                            color: _accent,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        if (step.onNext != null)
-                          TextButton(
-                            onPressed: step.onNext,
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(48, 34),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              '다음',
-                              style: TextStyle(
-                                fontSize: 12,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        step.message,
-                        style: AppTextStyles.body2.copyWith(fontSize: 14),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Material(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(14),
-              child: TextButton(
-                onPressed: onSkip,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(56, 32),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
-                ),
-                child: const Text('나가기 ›', style: TextStyle(fontSize: 12)),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    final style = AppTextStyles.head3.copyWith(
-      color: AppColors.black,
-      fontWeight: FontWeight.w400,
-      height: 24 / 18,
-    );
+    final style = AppTextStyles.body2.copyWith(fontSize: 14);
     final bold = step.emphasis;
     final at = bold == null ? -1 : step.message.indexOf(bold);
     final message = at < 0 || bold == null
@@ -413,64 +335,88 @@ class _CoachCard extends StatelessWidget {
             ),
             style: style,
           );
-    return Material(
-      color: AppColors.white,
-      borderRadius: BorderRadius.circular(15),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: step.onNext,
-        excludeFromSemantics: true,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(19, 9, 19, step.number == 7 ? 26 : 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Material(
+            color: AppColors.white,
+            elevation: 4,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    '${step.number}/11',
-                    style: AppTextStyles.head3.copyWith(
-                      color: _accent,
-                      height: 24 / 18,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${step.number}/${step.roomEdit ? 5 : 11}',
+                        style: AppTextStyles.caption.copyWith(
+                          color: _accent,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (!step.roomEdit || step.onNext != null)
+                        TextButton(
+                          onPressed: step.busy ? null : step.onNext,
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(48, 34),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            step.action ?? '다음',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (step.action != null)
-                    Flexible(
-                      child: TextButton(
-                        onPressed: step.onNext,
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 44),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          foregroundColor: _accent,
-                        ),
-                        child: Text(step.action!, style: AppTextStyles.body1),
-                      ),
-                    ),
-                  InkWell(
-                    onTap: onSkip,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(
-                        '건너뛰기',
-                        style: AppTextStyles.body2.copyWith(
-                          color: _secondary,
-                          height: 24 / 16,
-                          decoration: TextDecoration.underline,
-                          decorationColor: _secondary,
-                        ),
-                      ),
+                  Semantics(
+                    liveRegion: true,
+                    child: Row(
+                      children: [
+                        Expanded(child: message),
+                        if (step.busy) ...[
+                          const SizedBox(width: 10),
+                          ExcludeSemantics(
+                            child: MediaQuery.disableAnimationsOf(context)
+                                ? const Icon(Icons.more_horiz, size: 18)
+                                : const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 3),
-              Semantics(liveRegion: true, child: message),
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: 8),
+          Material(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(14),
+            child: TextButton(
+              onPressed: onSkip,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(56, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+              ),
+              child: const Text('나가기 ›', style: TextStyle(fontSize: 12)),
+            ),
+          ),
+        ],
       ),
     );
   }

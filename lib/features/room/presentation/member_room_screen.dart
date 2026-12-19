@@ -423,6 +423,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
             _recordKey,
             '첫 취향을 기록해볼게요!\n‘기록하기’를 눌러주세요.',
             emphasis: '‘기록하기’',
+            onNext: openRecording,
             above: true,
           )
         : !_arrived
@@ -434,7 +435,6 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
                 ? '기록을 저장했어요. 모아보기에서 확인해요.'
                 : '기록한 취향은 가구에 담겨요.\n$name${name == "책상" || name == "거울" ? "을" : "를"} 다시 눌러볼까요?',
             blockTarget: fallback,
-            action: fallback ? '모아보기' : null,
             onNext: () => _openCollection(run.typeId!),
           );
     return PopScope(

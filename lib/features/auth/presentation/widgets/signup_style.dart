@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/app_colors.dart';
 import 'login_style.dart';
 
-/// 회원가입 화면 디자인 값 (이슈 #44, 피그마 'Android_앱 내 회원가입')
+/// 회원가입 화면 디자인 값 (피그마 '회원가입 (한 화면)')
 /// 모든 입력칸·버튼 높이는 53, 자간 -2.5% = 글자 크기 × -0.025
 abstract final class SignupStyle {
   // ───────── 색 ─────────
 
-  /// 힌트·설명 문구·선택 안 한 버튼 글자: #6E6E6E
+  /// 힌트·설명 문구 글자: #6E6E6E
   static const grayText = LoginStyle.hintColor;
 
   /// 필수 입력 표시(*): #FF813B
@@ -17,7 +17,7 @@ abstract final class SignupStyle {
   /// 인증 타이머 글자 (피그마의 주황색)
   static const timer = Color(0xFFFF813B);
 
-  /// 입력칸·선택 안 한 버튼 배경
+  /// 입력칸 배경
   static const fieldBackground = AppColors.fieldBackground;
 
   /// 잘못 입력했을 때 안내 글자
@@ -32,6 +32,9 @@ abstract final class SignupStyle {
   /// 입력칸·버튼 높이
   static const controlHeight = LoginStyle.controlHeight;
 
+  /// 입력칸 안 버튼(중복확인·인증요청·확인)의 최소 너비
+  static const inlineButtonWidth = 103.0;
+
   /// 상단 바 높이
   static const topBarHeight = 52.0;
 
@@ -42,28 +45,26 @@ abstract final class SignupStyle {
   /// (피그마: 타이틀을 입력칸의 맨 끝에 맞추지 않기)
   static const textInset = 24.0;
 
-  /// 생년월일 펼친 목록 아래쪽 둥근 정도
-  static const menuRadius = 15.0;
+  // ───────── 여백 ─────────
+  // TODO(design): 시안 그림에서 잰 값이에요. 피그마 수치를 받으면 맞추기
 
-  // ───────── 여백 (피그마 표시 색) ─────────
+  /// 상단 바 → 첫 제목
+  static const barToLabel = 12.0;
 
-  /// 상단 바 → 첫 제목 (주황 22)
-  static const barToLabel = 22.0;
+  /// 제목 → 입력칸
+  static const labelToField = 6.0;
 
-  /// 제목 → 입력칸 (빨강 8)
-  static const labelToField = 8.0;
+  /// 입력칸 → 설명 문구
+  static const fieldToHelper = 4.0;
 
-  /// 입력칸 → 설명 문구 (파랑 6)
-  static const fieldToHelper = 6.0;
+  /// 설명 문구 → 바로 이어지는 입력칸 (비밀번호 → 비밀번호 확인)
+  static const helperToField = 6.0;
 
-  /// 설명 문구(또는 입력칸) → 다음 제목 (보라 32)
-  static const sectionGap = 32.0;
+  /// 설명 문구(또는 입력칸) → 다음 제목
+  static const sectionGap = 22.0;
 
-  /// 입력칸 → 입력칸 (초록 10)
-  static const fieldToField = 10.0;
-
-  /// 나란히 있는 버튼 사이 (검정 6)
-  static const buttonGap = 6.0;
+  /// 입력칸 → 입력칸
+  static const fieldToField = 8.0;
 
   // ───────── 글자 ─────────
 
@@ -83,23 +84,17 @@ abstract final class SignupStyle {
   /// 상단 바 '회원가입'
   static final title = _style(18, FontWeight.w600);
 
-  /// 제목 (닉네임, 성별 …): Medium 18
+  /// 제목 (닉네임, 아이디 …): Medium 18
   static final label = _style(18, FontWeight.w500);
 
-  /// 설명 문구: Regular 14, #6E6E6E
-  static final helper = _style(14, FontWeight.w400, color: grayText);
+  /// 설명 문구: Regular 12, #6E6E6E
+  static final helper = _style(12, FontWeight.w400, color: grayText);
 
   /// 입력한 글자 (입력칸 높이를 맞추려고 줄 높이 고정)
   static final fieldText = LoginStyle.fieldText;
 
   /// 입력칸 힌트: Regular 18, #6E6E6E
   static final fieldHint = LoginStyle.fieldHint;
-
-  /// 성별 버튼 글자: Regular 18
-  static final choice = _style(18, FontWeight.w400, color: grayText);
-
-  /// 생년월일 선택값·목록: Regular 18
-  static final dropdown = _style(18, FontWeight.w400);
 
   /// 입력칸 안 작은 버튼 (중복확인, 인증요청, 확인)
   static final inlineButton = _style(16, FontWeight.w500);

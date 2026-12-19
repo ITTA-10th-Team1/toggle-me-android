@@ -5,7 +5,7 @@ import '../../../../app/theme/app_colors.dart';
 import 'signup_style.dart';
 
 /// 회원가입 화면에서 쓰는 작은 부품들 (이슈 #44)
-/// 제목, 설명 문구, 입력칸, 입력칸 안 버튼, 성별 선택 버튼
+/// 제목, 설명 문구, 입력칸, 입력칸 안 버튼, 조건 체크리스트
 
 /// 제목 + 필수 표시(*). 입력칸 글자와 같은 위치에서 시작해요.
 class SignupLabel extends StatelessWidget {
@@ -67,6 +67,9 @@ class SignupTextField extends StatefulWidget {
     this.textInputAction,
     this.inputFormatters,
     this.trailing,
+    this.focusNode,
+    this.onSubmitted,
+    this.autofillHints,
   });
 
   final TextEditingController controller;
@@ -77,6 +80,15 @@ class SignupTextField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
   final Widget? trailing;
+  final FocusNode? focusNode;
+
+  /// 키보드의 엔터(다음·완료)를 눌렀을 때 할 일.
+  /// 있으면 기본 동작(다음 칸 자동 이동) 대신 이것만 해요.
+  /// 기본 동작은 눈 아이콘·중복확인 같은 버튼으로도 넘어가서, 칸을 직접 지정해요.
+  final ValueChanged<String>? onSubmitted;
+
+  /// 휴대폰 자동 채우기 힌트 (예: 인증번호 자동 입력)
+  final Iterable<String>? autofillHints;
 
   @override
   State<SignupTextField> createState() => _SignupTextFieldState();
@@ -103,7 +115,12 @@ class _SignupTextFieldState extends State<SignupTextField> {
           Expanded(
             child: TextField(
               controller: widget.controller,
+              focusNode: widget.focusNode,
               enabled: widget.enabled,
+              onSubmitted: widget.onSubmitted,
+              // onSubmitted가 있으면 기본 동작(다음 포커스로 이동)을 끄고 그것만 실행해요.
+              onEditingComplete: widget.onSubmitted == null ? null : () {},
+              autofillHints: widget.autofillHints,
               obscureText: widget.isPassword && _obscure,
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
@@ -193,7 +210,10 @@ class SignupInlineButton extends StatelessWidget {
           ),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          minimumSize: const Size(0, SignupStyle.controlHeight),
+          minimumSize: const Size(
+            SignupStyle.inlineButtonWidth,
+            SignupStyle.controlHeight,
+          ),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: SignupStyle.inlineButton,
         ),
@@ -212,49 +232,51 @@ class SignupInlineButton extends StatelessWidget {
   }
 }
 
-/// 성별 같은 선택 버튼 (높이 53, 양옆 둥근 모양)
-/// - 선택 안 함: 회색 바탕, 회색 글자
-/// - 선택함: 흰 바탕, 검정 테두리, 검정 글자 (피그마 '선택했을 때')
-class SignupChoiceButton extends StatelessWidget {
-  const SignupChoiceButton({
+/// 입력 조건 체크리스트 (UT 피드백: 비밀번호 조건이 바로 안 보임)
+/// 조건마다 ✓ 표시가 붙고, 입력할 때마다 하나씩 초록색으로 바뀌어요.
+/// - 만족: 초록
+/// - 입력했는데 아직 못 맞춤: 빨강 ([showUnmetAsError]가 true일 때)
+/// - 아직 입력 전: 회색
+class SignupChecklist extends StatelessWidget {
+  const SignupChecklist({
     super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
+    required this.items,
+    this.showUnmetAsError = false,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  /// (조건 이름, 만족했는지)
+  final List<(String, bool)> items;
+  final bool showUnmetAsError;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppColors.white : SignupStyle.fieldBackground,
-        shape: StadiumBorder(
-          side: selected
-              ? const BorderSide(color: AppColors.authBlack)
-              : BorderSide.none,
-        ),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            height: SignupStyle.controlHeight,
-            child: Center(
-              child: Text(
-                label,
-                style: SignupStyle.choice.copyWith(
-                  color: selected ? AppColors.textPrimary : null,
+    return Padding(
+      padding: const EdgeInsets.only(left: SignupStyle.textInset),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          for (final (label, met) in items)
+            Row(
+              key: ValueKey('rule_$label'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.check, size: 14, color: _color(met)),
+                const SizedBox(width: 2),
+                Text(
+                  label,
+                  style: SignupStyle.helper.copyWith(color: _color(met)),
                 ),
-              ),
+              ],
             ),
-          ),
-        ),
+        ],
       ),
     );
   }
+
+  Color _color(bool met) => met
+      ? SignupStyle.success
+      : showUnmetAsError
+      ? SignupStyle.error
+      : SignupStyle.grayText;
 }

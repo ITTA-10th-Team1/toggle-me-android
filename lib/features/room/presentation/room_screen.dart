@@ -19,6 +19,7 @@ import '../data/weather_region_store.dart';
 import '../domain/room_furniture_catalog.dart';
 import '../../guide/presentation/guide_book_icon.dart';
 import 'room_action_icon.dart';
+import 'room_sky.dart';
 
 /// 고정 카메라와 가구 터치. 실제 회원의 가구 표시는 서버 배치를 따릅니다.
 class RoomScreen extends StatefulWidget {
@@ -217,114 +218,122 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _background,
-      body: RoomBackground(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RoomStage(child: _buildScene()),
-            SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              tooltip: '마이페이지',
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      body: RoomDaylight(
+        builder: (context, isNight) => RoomBackground(
+          isNight: isNight,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RoomStage(child: _buildScene(isNight)),
+              SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: '마이페이지',
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: widget.onProfile,
+                                icon: _svg('profile', width: 46, height: 46),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 46,
+                                  maxWidth: 46,
+                                  minHeight: 46,
+                                  maxHeight: 46,
+                                ),
                               ),
-                              onPressed: widget.onProfile,
-                              icon: _svg('profile', width: 46, height: 46),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 46,
-                                maxWidth: 46,
-                                minHeight: 46,
-                                maxHeight: 46,
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: '로그아웃',
+                                onPressed: widget.onLogout,
+                                icon: _svg('logout', width: 46, height: 46),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 46,
+                                  height: 46,
+                                ),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            IconButton(
-                              tooltip: '로그아웃',
-                              onPressed: widget.onLogout,
-                              icon: _svg('logout', width: 46, height: 46),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: '이용가이드',
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: widget.onGuide,
+                                icon: const GuideBookIcon(),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 46,
+                                  maxWidth: 46,
+                                  minHeight: 46,
+                                  maxHeight: 46,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        RoomMoodHashtags(tags: widget.moodHashtags),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 20, top: 14),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
+                              tooltip: '방 편집',
+                              onPressed:
+                                  widget.onEdit ??
+                                  () => showAppNotice(
+                                    context,
+                                    '방 편집 기능은 준비 중이에요.',
+                                  ),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints.tightFor(
                                 width: 46,
                                 height: 46,
                               ),
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
+                              icon: const RoomActionIcon(edit: true),
                             ),
-                            const SizedBox(width: 6),
-                            IconButton(
-                              tooltip: '이용가이드',
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: widget.onGuide,
-                              icon: const GuideBookIcon(),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 46,
-                                maxWidth: 46,
-                                minHeight: 46,
-                                maxHeight: 46,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      RoomMoodHashtags(tags: widget.moodHashtags),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 20, top: 14),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: IconButton(
-                            tooltip: '방 편집',
-                            onPressed:
-                                widget.onEdit ??
-                                () =>
-                                    showAppNotice(context, '방 편집 기능은 준비 중이에요.'),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 46,
-                              height: 46,
-                            ),
-                            icon: const RoomActionIcon(edit: true),
                           ),
                         ),
-                      ),
-                      const Spacer(),
-                      if (widget.showHint) RoomRecordHint(weather: _weather),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
-                        child: RoomBottomBar(
-                          recordKey: widget.recordKey,
-                          onRecord: widget.onRecord,
-                          onShare:
-                              widget.onShare ??
-                              () => showAppNotice(context, '공유 기능은 준비 중이에요.'),
+                        const Spacer(),
+                        if (widget.showHint) RoomRecordHint(weather: _weather),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
+                          child: RoomBottomBar(
+                            recordKey: widget.recordKey,
+                            onRecord: widget.onRecord,
+                            onShare:
+                                widget.onShare ??
+                                () => showAppNotice(context, '공유 기능은 준비 중이에요.'),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildScene() => LayoutBuilder(
+  Widget _buildScene(bool isNight) => LayoutBuilder(
     builder: (context, size) {
       final bounds = widget.targetBounds;
       final region = bounds == null
@@ -345,6 +354,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             weather: _weather,
             onFurniture: _openFurniture,
           ),
+          if (_weather?.hasSky ?? true)
+            Positioned.fill(
+              child: RoomSky(weather: _weather, isNight: isNight),
+            ),
           if (region != null) ...[
             Positioned.fromRect(
               rect: region,

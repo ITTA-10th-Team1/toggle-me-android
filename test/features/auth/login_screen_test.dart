@@ -4,6 +4,7 @@ import 'package:toggle_me/features/auth/presentation/login_screen.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/login_style.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/login_text_field.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/primary_button.dart';
+import 'package:toggle_me/features/auth/presentation/widgets/social_login_button.dart';
 
 /// 화면 전체가 스크롤 없이 보이도록 세로로 긴 화면에서 로그인 화면을 띄워요.
 Future<void> _pumpLogin(WidgetTester tester) async {
@@ -161,6 +162,60 @@ void main() {
         find.descendant(of: loginButton, matching: find.byType(RichText)),
       );
       expect(label.text.style!.color, Colors.white);
+    });
+  });
+
+  group('카카오·구글 버튼', () {
+    testWidgets('카카오와 구글이 나란히 같은 크기로 보이고, 네이버는 안 보인다', (tester) async {
+      await _pumpLogin(tester);
+
+      final buttons = find.byType(SocialLoginButton);
+      expect(buttons, findsNWidgets(2));
+      final kakao = tester.getRect(buttons.at(0));
+      final google = tester.getRect(buttons.at(1));
+      expect(
+        tester.widget<SocialLoginButton>(buttons.at(1)).type.label,
+        '구글 로그인',
+      );
+      expect(google.size, const Size(54, 54));
+      expect(google.top, kakao.top);
+      expect(google.left - kakao.right, LoginStyle.socialGap);
+    });
+
+    testWidgets('클라이언트 ID가 없으면 앱이 꺼지지 않고 안내를 보여준다', (tester) async {
+      await _pumpLogin(tester);
+      await tester.tap(find.byType(SocialLoginButton).at(1));
+      await tester.pump();
+      expect(find.textContaining('구글 클라이언트 ID가 설정되지 않았어요.'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('UT 피드백', () {
+    testWidgets('작은 화면(360x740)에서도 회원가입 버튼이 스크롤 없이 보인다', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+
+      expect(tester.takeException(), isNull); // 넘침 오류 없음
+      final signUp = tester.getRect(find.widgetWithText(TextButton, '회원가입'));
+      expect(signUp.bottom, lessThanOrEqualTo(740));
+    });
+
+    testWidgets('키보드가 올라와도 넘침 오류 없이 스크롤된다', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+
+      expect(tester.takeException(), isNull);
+      // 키보드(300)에 가려진 회원가입 버튼까지 스크롤해서 볼 수 있어요.
+      final signUp = find.widgetWithText(TextButton, '회원가입');
+      await tester.ensureVisible(signUp);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(signUp).bottom, lessThanOrEqualTo(740 - 300));
     });
   });
 }
