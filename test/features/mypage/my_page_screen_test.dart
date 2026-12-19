@@ -6,6 +6,9 @@ import 'package:toggle_me/features/mypage/data/models/my_page_data.dart';
 import 'package:toggle_me/features/mypage/data/my_page_service.dart';
 import 'package:toggle_me/features/mypage/presentation/hashtag_cloud_screen.dart';
 import 'package:toggle_me/features/mypage/presentation/my_page_screen.dart';
+import 'package:toggle_me/features/mypage/presentation/profile_edit_screen.dart';
+
+import 'fake_profile_edit_service.dart';
 
 /// 서버 대신 정해진 값을 돌려주는 가짜 서비스
 class _FakeMyPageService implements MyPageService {
@@ -43,8 +46,10 @@ void main() {
   Future<void> openMyPage(
     WidgetTester tester,
     MyPageService service, {
+    FakeProfileEditService? profile,
     String location = AppRoutes.mypage,
   }) async {
+    final profileService = profile ?? FakeProfileEditService();
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -76,6 +81,13 @@ void main() {
               service: service,
             );
           },
+        ),
+        GoRoute(
+          path: AppRoutes.mypageProfile,
+          builder: (context, state) => ProfileEditScreen(
+            initialNickname: state.extra as String?,
+            service: profileService,
+          ),
         ),
         GoRoute(
           path: AppRoutes.items,
@@ -135,6 +147,28 @@ void main() {
       expect(find.text('마이페이지'), findsOneWidget);
     });
 
+    testWidgets('[편집]으로 프로필 편집에 가고, 저장하고 오면 다시 불러온다', (tester) async {
+      final service = _FakeMyPageService(_data());
+      final profile = FakeProfileEditService();
+      await openMyPage(tester, service, profile: profile);
+      expect(service.loadCount, 1);
+
+      await tester.tap(find.text('편집'));
+      await tester.pumpAndSettle();
+      expect(find.text('프로필 편집'), findsOneWidget);
+      // 마이페이지의 닉네임을 넘겨받아요.
+      expect(find.widgetWithText(TextField, '토글이'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '토글러');
+      await tester.pump();
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+
+      expect(profile.savedNicknames, ['토글러']);
+      expect(find.text('마이페이지'), findsOneWidget);
+      expect(service.loadCount, 2);
+    });
+
     testWidgets('가구 칸을 누르면 그 가구의 모아보기로 이동한다', (tester) async {
       await openMyPage(tester, _FakeMyPageService(_data()));
 
@@ -187,14 +221,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('LOGIN'), findsOneWidget);
-    });
-
-    testWidgets('편집은 준비 중 안내를 띄운다', (tester) async {
-      await openMyPage(tester, _FakeMyPageService(_data()));
-
-      await tester.tap(find.text('편집'));
-      await tester.pump();
-      expect(find.text('프로필 편집은 준비 중이에요.'), findsOneWidget);
     });
 
     testWidgets('홈에서 들어오면 설정 버튼으로 설정 화면에 간다', (tester) async {
