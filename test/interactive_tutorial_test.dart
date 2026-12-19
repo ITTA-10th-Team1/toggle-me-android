@@ -43,6 +43,7 @@ class _Repo extends ItemRepository {
   final bool candidate;
   int saves = 0;
   int analyses = 0;
+  bool Function()? analysisShouldContinue;
   @override
   Future<String> uploadImage(Uint8List bytes) async => 'photo';
   @override
@@ -58,7 +59,10 @@ class _Repo extends ItemRepository {
     String id, {
     bool Function()? shouldContinue,
   }) async {
-    if (id == 'auto') await waitForAnalysis;
+    if (id == 'auto') {
+      analysisShouldContinue = shouldContinue;
+      await waitForAnalysis;
+    }
     return ImageAnalysisStatus.fromJson({
       'status': 'COMPLETED',
       'result': {
@@ -417,10 +421,15 @@ void main() {
     expect(done, isTrue);
   });
 
-  for (final candidate in [true, false]) {
-    testWidgets('photo first to saved item, automatic selection: $candidate', (
-      tester,
-    ) async {
+  for (final (candidate, exitDuringAnalysis) in [
+    (true, false),
+    (false, false),
+    (true, true),
+  ]) {
+    final name = exitDuringAnalysis
+        ? 'leaving during photo analysis discards the late result'
+        : 'photo first to saved item, automatic selection: $candidate';
+    testWidgets(name, (tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -485,6 +494,28 @@ void main() {
             .onPressed,
         isNull,
       );
+      if (exitDuringAnalysis) {
+        expect(repo.analysisShouldContinue?.call(), isTrue);
+        await tester.tap(find.text('나가기 ›'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.tap(find.text('그만하기'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('열기'), findsOneWidget);
+        expect(run.skipped, isTrue);
+        expect(repo.analysisShouldContinue?.call(), isFalse);
+        analysis.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('열기'), findsOneWidget);
+        expect(find.text('3/11'), findsNothing);
+        expect(run.itemId, isNull);
+        expect(repo.analyses, 0);
+        expect(repo.saves, 0);
+        expect(tester.takeException(), isNull);
+        return;
+      }
+
       analysis.complete();
       await tester.pumpAndSettle();
       expect(find.text('3/11'), findsOneWidget);

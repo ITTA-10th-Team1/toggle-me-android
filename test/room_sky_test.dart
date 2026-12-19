@@ -39,17 +39,37 @@ void main() {
   testWidgets('clear sky switches at 06:00 and 18:00 KST while open', (
     tester,
   ) async {
-    var clock = DateTime.utc(2026, 12, 15, 20, 59, 59);
+    // Start one minute before 06:00 KST.
+    var clock = DateTime.utc(2026, 12, 15, 20, 59);
     await tester.pumpWidget(sky(RoomWeather.clear, () => clock));
-    expect(moon, findsOneWidget);
-    for (final (elapsed, expected) in [
-      (const Duration(seconds: 1), sun),
-      (const Duration(hours: 12), moon),
-      (const Duration(hours: 12), sun),
+
+    void expectTheme(bool isNight) {
+      expect(moon, isNight ? findsOneWidget : findsNothing);
+      expect(sun, isNight ? findsNothing : findsOneWidget);
+      final loader = tester
+          .widget<SvgPicture>(find.byType(SvgPicture))
+          .bytesLoader;
+      expect(
+        (loader as SvgAssetLoader).assetName,
+        isNight
+            ? 'assets/room/icons/yard_night.svg'
+            : 'assets/room/icons/yard.svg',
+      );
+    }
+
+    expectTheme(true);
+    for (final (elapsed, isNight) in [
+      (const Duration(minutes: 1), false), // 06:00
+      (const Duration(hours: 11, minutes: 59), false), // 17:59
+      (const Duration(minutes: 1), true), // 18:00
+      (const Duration(hours: 5, minutes: 59), true), // 23:59
+      (const Duration(minutes: 1), true), // 00:00
+      (const Duration(hours: 5, minutes: 59), true), // 05:59 next day
+      (const Duration(minutes: 1), false), // 06:00 next day
     ]) {
       clock = clock.add(elapsed);
       await tester.pump(elapsed);
-      expect(expected, findsOneWidget);
+      expectTheme(isNight);
     }
     await tester.pumpWidget(const SizedBox.shrink());
   });
