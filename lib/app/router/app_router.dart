@@ -5,8 +5,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_notice.dart';
 import '../../core/widgets/dev_placeholder_screen.dart';
+import '../../features/auth/data/consent_store.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
+import '../../features/auth/presentation/terms_agreement_screen.dart';
+import '../../features/auth/presentation/weather_region_screen.dart';
 import '../../features/auth/data/models/onboarding_step.dart';
 import '../../features/item/presentation/item_upload_screen.dart';
 import '../../features/onboarding/presentation/guest_intro_screen.dart';
@@ -50,21 +53,60 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.login,
       builder: (context, state) => LoginScreen(
-        onAuthenticated: (response) => context.go(
-          response.onboardingStep == OnboardingStep.done
-              ? AppRoutes.room
-              : AppRoutes.memberSetup,
-        ),
+        onAuthenticated: (response) async {
+          // 가구 선택 단계(FURNITURE)는 프로필 설정을 이미 마친 계정이라 동의한 것으로 봐요.
+          // 표시를 못 남겨도 회원 설정에서 약관 화면으로 한 번 더 갈 뿐이에요.
+          if (response.onboardingStep == OnboardingStep.furniture) {
+            try {
+              await const ConsentStore().markAgreed();
+            } catch (_) {}
+          }
+          if (!context.mounted) return;
+          context.go(switch (response.onboardingStep) {
+            OnboardingStep.done => AppRoutes.room,
+            // 카카오·구글 첫 로그인은 서버가 자동 가입시켜요. 프로필 설정 전에 약관 동의를 받아요.
+            // (자체 계정은 가입 전에 이미 동의했어요)
+            OnboardingStep.profile => AppRoutes.loginTermsAgreement,
+            _ => AppRoutes.memberSetup,
+          });
+        },
       ),
     ),
 
     GoRoute(
       path: AppRoutes.memberSetup,
+      // 온보딩·메인 방 화면은 가입이 덜 끝난 계정을 바로 여기로 보내요.
+      // 동의 표시가 없거나 확인할 수 없으면 약관 화면으로 보내요. (앱 재실행·웹 뒤로가기로 건너뛰기 방지)
+      redirect: (context, state) => const ConsentStore().redirectUnlessAgreed(
+        AppRoutes.loginTermsAgreement,
+      ),
       builder: (context, state) => const MemberSetupScreen(autoStart: true),
     ),
 
     GoRoute(
+      path: AppRoutes.termsAgreement,
+      builder: (context, state) => TermsAgreementScreen(
+        purpose: state.uri.queryParameters['after'] == 'login'
+            ? TermsPurpose.afterLogin
+            : TermsPurpose.localSignup,
+      ),
+    ),
+
+    GoRoute(
+      path: AppRoutes.weatherRegion,
+      builder: (context, state) => WeatherRegionScreen(
+        purpose: state.uri.queryParameters['for'] == 'guest'
+            ? WeatherRegionPurpose.guest
+            : WeatherRegionPurpose.signup,
+      ),
+    ),
+
+    GoRoute(
       path: AppRoutes.signup,
+      // 자체 가입도 약관 동의가 먼저예요. 이번 가입 흐름에서 동의하지 않았으면
+      // (/signup으로 바로 들어오거나, 예전에 동의만 하고 그만뒀으면) 약관 화면으로 보내요.
+      redirect: (context, state) =>
+          SignupConsent.redirectUnlessAgreed(AppRoutes.termsAgreement),
       builder: (context, state) => const SignupScreen(),
     ),
 

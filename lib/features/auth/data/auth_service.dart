@@ -1,4 +1,5 @@
 import 'auth_api_client.dart';
+import 'consent_store.dart';
 import 'google_auth_client.dart';
 import 'kakao_auth_client.dart';
 import 'models/login_method.dart';
@@ -13,7 +14,9 @@ class AuthService {
     GoogleAuthClient? googleAuthClient,
     AuthApiClient? apiClient,
     TokenStorage? tokenStorage,
-  }) : _kakaoAuthClient = kakaoAuthClient ?? KakaoAuthClient(),
+    ConsentStore? consentStore,
+  }) : _consentStore = consentStore ?? const ConsentStore(),
+       _kakaoAuthClient = kakaoAuthClient ?? KakaoAuthClient(),
        _googleAuthClient = googleAuthClient ?? GoogleAuthClient(),
        _apiClient = apiClient ?? AuthApiClient(),
        _tokenStorage = tokenStorage ?? TokenStorage();
@@ -26,6 +29,7 @@ class AuthService {
   final GoogleAuthClient _googleAuthClient;
   final AuthApiClient _apiClient;
   final TokenStorage _tokenStorage;
+  final ConsentStore _consentStore;
 
   /// 자체 로그인 (POST /api/v1/auth/login)
   Future<LoginResponse> login({
@@ -74,6 +78,9 @@ class AuthService {
     LoginMethod method,
   ) async {
     final response = LoginResponse.fromJson(json);
+    // 토큰보다 먼저 지워요. 토큰 저장과 동의 확인 사이에 앱이 꺼져도
+    // 다음 실행 때 '동의 안 함'으로 보여서 약관 화면을 건너뛰지 못해요.
+    await _consentStore.revoke();
     await _tokenStorage.saveTokens(
       accessToken: response.accessToken,
       refreshToken: response.refreshToken,

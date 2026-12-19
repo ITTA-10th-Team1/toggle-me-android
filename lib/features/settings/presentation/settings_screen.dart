@@ -6,17 +6,21 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
 import '../../auth/data/models/login_method.dart';
 import '../../mypage/presentation/widgets/my_page_message.dart';
+import '../../room/data/weather_region_store.dart';
 import '../data/models/settings_account.dart';
 import '../data/settings_service.dart';
+import '../data/weather_region_models.dart';
 import 'widgets/settings_dialogs.dart';
 import 'widgets/settings_style.dart';
 import 'widgets/settings_tiles.dart';
 import 'widgets/settings_top_bar.dart';
+import 'widgets/weather_region_sheet.dart';
 
 /// 설정 화면
 /// - 로그인 방식에 따라 보이는 줄이 달라요. (비밀번호 변경은 자체 로그인만, 로그아웃은 회원만)
 /// - service를 안 넣으면 실제 서버를 써요. 테스트에서는 가짜 서비스를 넣어요.
-// TODO(weather): '앱 설정 > 날씨 맞춤 배경' 켜고 끄기와 지역 선택 (메인 방 담당과 정한 뒤 2단계)
+// TODO(team): 날씨가 켜져 있을 때 지역만 바꾸는 '날씨 지역' 줄 추가 여부 (기획 제안, 팀 확인 필요)
+//   지금은 끄고 다시 켜서 지역을 새로 골라요.
 // TODO(api): 가입일(함께한 지 N일), 프로필 사진, 자체 계정 이메일은 서버가 주면 추가
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.service});
@@ -39,6 +43,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 로그아웃·탈퇴 요청 중이면 true. 화면을 잠가서 두 번 누르지 못하게 해요.
   bool _busy = false;
 
+  /// 날씨 맞춤 배경 지역. null이면 꺼짐
+  WeatherRegion? _weatherRegion;
+
+  /// 날씨 지역을 저장하는 중이면 true. 스위치를 잠가요.
+  bool _weatherSaving = false;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final account = await _service.load();
       if (!mounted) return;
       setState(() => _account = account);
+      _loadWeatherRegion(account);
     } on SettingsLoginRequiredException {
       if (!mounted) return;
       setState(() => _loginRequired = true);
@@ -79,7 +90,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _loadWeatherRegion(SettingsAccount account) async {
+    try {
+      final region = await _service.readWeatherRegion(account);
+      if (mounted) setState(() => _weatherRegion = region);
+    } catch (_) {
+      // 못 읽으면 꺼진 것으로 보여줘요. 켜면 새로 고를 수 있어요.
+    }
+  }
+
   // ───────── 동작 ─────────
+
+  /// 날씨 맞춤 배경 켜고 끄기
+  /// - 켜기: 지역 바텀시트를 띄워요. [저장]하면 켜지고, [취소]하면 꺼진 그대로예요.
+  /// - 끄기: 저장된 지역을 지워서 방에서 날씨를 조회하지 않아요.
+  Future<void> _toggleWeather(SettingsAccount account, bool turnOn) async {
+    WeatherRegion? region;
+    if (turnOn) {
+      region = await showWeatherRegionSheet(context);
+      if (region == null || !mounted) return;
+    }
+    setState(() => _weatherSaving = true);
+    try {
+      await _service.saveWeatherRegion(account, region);
+      if (mounted) setState(() => _weatherRegion = region);
+    } on SettingsException catch (e) {
+      if (mounted) showAppNotice(context, e.message);
+    } finally {
+      if (mounted) setState(() => _weatherSaving = false);
+    }
+  }
 
   /// 뒤로가기: 들어온 화면으로. 바로 열렸으면 메인 홈으로.
   /// 로그아웃·탈퇴 요청 중에는 막아요. 중간에 나가면 요청이 끝난 뒤
@@ -231,6 +271,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _ProfileCard(
           account: account,
           onTap: () => context.push(AppRoutes.mypageFromSettings),
+        ),
+        const SettingsSectionLabel('앱 설정'),
+        SettingsCard(
+          children: [
+            SettingsSwitchTile(
+              title: '날씨 맞춤 배경',
+              subtitle: switch (_weatherRegion) {
+                final region? => weatherRegionLabel(region),
+                null => '고른 지역의 날씨로 방 배경이 바뀌어요',
+              },
+              value: _weatherRegion != null,
+              onChanged: _weatherSaving
+                  ? null
+                  : (on) => _toggleWeather(account, on),
+            ),
+          ],
         ),
         const SettingsSectionLabel('계정'),
         SettingsCard(children: _accountTiles(account)),

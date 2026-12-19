@@ -8,6 +8,19 @@ class AppRoutes {
   static const login = '/login';
   static const signup = '/signup';
 
+  /// 첫 가입 전 약관 동의. 자체 가입은 동의 후 회원가입 화면으로 가요.
+  static const termsAgreement = '/terms-agreement';
+
+  /// 로그인했는데 프로필 설정 전인 계정(주로 카카오·구글 첫 로그인)의 약관 동의.
+  /// 동의 후 회원 설정으로 가요.
+  static const loginTermsAgreement = '/terms-agreement?after=login';
+
+  /// 가입 마지막 단계: 날씨 지역 선택. 끝나면 회원 설정으로 가요.
+  static const weatherRegion = '/weather-region';
+
+  /// 비회원 시작 때 날씨 지역 선택. 끝나면 비회원 방으로 가요.
+  static const guestWeatherRegion = '/weather-region?for=guest';
+
   static const room = '/room';
   static const items = '/items';
   static const itemCreate = '/items/create';

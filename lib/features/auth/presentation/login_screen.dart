@@ -353,7 +353,8 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           Text('계정이 없으신가요?', style: LoginStyle.signUpQuestion),
           TextButton(
-            onPressed: () => context.go(AppRoutes.signup),
+            // 가입 전에 약관 동의부터 받아요.
+            onPressed: () => context.go(AppRoutes.termsAgreement),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               minimumSize: Size.zero,

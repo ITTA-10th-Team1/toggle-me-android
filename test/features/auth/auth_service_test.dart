@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toggle_me/features/auth/data/auth_api_client.dart';
 import 'package:toggle_me/features/auth/data/auth_service.dart';
+import 'package:toggle_me/features/auth/data/consent_store.dart';
 import 'package:toggle_me/features/auth/data/google_auth_client.dart';
 import 'package:toggle_me/features/auth/data/kakao_auth_client.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
@@ -50,6 +52,11 @@ class _FakeAuthApiClient extends AuthApiClient {
 
 /// 기기 저장소 대신 메모리에 저장하는 가짜
 class _FakeTokenStorage extends TokenStorage {
+  _FakeTokenStorage([this.log]);
+
+  /// 넣으면 저장한 순서를 기록해요.
+  final List<String>? log;
+
   String? accessToken;
   String? refreshToken;
   LoginMethod? loginMethod;
@@ -59,6 +66,7 @@ class _FakeTokenStorage extends TokenStorage {
     required String accessToken,
     required String refreshToken,
   }) async {
+    log?.add('tokens');
     this.accessToken = accessToken;
     this.refreshToken = refreshToken;
   }
@@ -66,6 +74,20 @@ class _FakeTokenStorage extends TokenStorage {
   @override
   Future<void> saveLoginMethod(LoginMethod method) async {
     loginMethod = method;
+  }
+}
+
+/// 동의 표시 대신 쓰는 가짜. [fail]이면 지우기에 실패해요.
+class _FakeConsentStore extends ConsentStore {
+  _FakeConsentStore(this.log, {this.fail = false});
+
+  final List<String> log;
+  final bool fail;
+
+  @override
+  Future<void> revoke() async {
+    if (fail) throw const ConsentStoreException();
+    log.add('revoke');
   }
 }
 
@@ -89,6 +111,53 @@ const _profileResponse = {
 };
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('약관 동의 표시', () {
+    test('토큰을 저장하기 전에 동의 표시를 먼저 지운다', () async {
+      final log = <String>[];
+      final service = AuthService(
+        apiClient: _FakeAuthApiClient(response: _profileResponse),
+        tokenStorage: _FakeTokenStorage(log),
+        consentStore: _FakeConsentStore(log),
+      );
+
+      await service.login(id: 'toggle01', password: 'pw1234');
+
+      // 이 순서라서 그 사이 앱이 꺼져도 '동의 안 함'으로 남아요.
+      expect(log, ['revoke', 'tokens']);
+    });
+
+    test('동의 표시를 지우지 못하면 토큰을 저장하지 않고 실패한다', () async {
+      final log = <String>[];
+      final storage = _FakeTokenStorage(log);
+      final service = AuthService(
+        apiClient: _FakeAuthApiClient(response: _profileResponse),
+        tokenStorage: storage,
+        consentStore: _FakeConsentStore(log, fail: true),
+      );
+
+      await expectLater(
+        service.login(id: 'toggle01', password: 'pw1234'),
+        throwsA(isA<ConsentStoreException>()),
+      );
+      expect(storage.accessToken, isNull);
+    });
+
+    test('이전 계정이 남긴 동의 표시는 새 로그인에서 지워진다', () async {
+      const consent = ConsentStore();
+      await consent.markAgreed();
+      final service = AuthService(
+        apiClient: _FakeAuthApiClient(response: _profileResponse),
+        tokenStorage: _FakeTokenStorage(),
+      );
+
+      await service.login(id: 'other01', password: 'pw1234');
+
+      expect(await consent.isAgreed(), isFalse);
+    });
+  });
+
   group('자체 로그인', () {
     test('명세대로 요청을 보내고, 성공하면 토큰을 저장한다', () async {
       final api = _FakeAuthApiClient(response: _doneResponse);

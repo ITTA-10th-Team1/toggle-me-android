@@ -319,4 +319,106 @@ void main() {
       expect(service.withdrawals, isEmpty);
     });
   });
+
+  group('날씨 맞춤 배경', () {
+    const member = SettingsAccount.member(nickname: '토글이', memberId: 7);
+    const seoul = (
+      province: '서울특별시',
+      district: '종로구',
+      lat: 37.5704,
+      lon: 126.9816,
+    );
+    final weatherSwitch = find.byType(Switch);
+
+    bool switchOn(WidgetTester tester) =>
+        tester.widget<Switch>(weatherSwitch).value;
+
+    Future<void> pickSeoulJongno(WidgetTester tester) async {
+      await tester.tap(find.text('시·도 선택'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('서울특별시').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('시·군·구 선택'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('종로구').last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('켜면 지역 바텀시트가 뜨고, 취소하면 꺼진 그대로다', (tester) async {
+      final service = FakeSettingsService(member);
+      await openSettings(tester, service);
+      expect(find.text('앱 설정'), findsOneWidget);
+      expect(switchOn(tester), isFalse);
+
+      await tester.tap(weatherSwitch);
+      await tester.pumpAndSettle();
+      expect(find.text('날씨 지역 선택'), findsOneWidget);
+
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('날씨 지역 선택'), findsNothing);
+      expect(switchOn(tester), isFalse);
+      expect(service.weatherSaves, isEmpty);
+    });
+
+    testWidgets('지역을 골라 저장하면 켜지고 지역 이름이 보인다', (tester) async {
+      final service = FakeSettingsService(member);
+      await openSettings(tester, service);
+
+      await tester.tap(weatherSwitch);
+      await tester.pumpAndSettle();
+      await pickSeoulJongno(tester);
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+
+      expect(service.weatherSaves, [seoul]);
+      expect(switchOn(tester), isTrue);
+      expect(find.text('서울특별시 종로구'), findsOneWidget);
+    });
+
+    testWidgets('지역을 다 고르기 전에는 저장 버튼이 꺼져 있다', (tester) async {
+      await openSettings(tester, FakeSettingsService(member));
+
+      await tester.tap(weatherSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('시·도 선택'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('서울특별시').last);
+      await tester.pumpAndSettle();
+
+      final save = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, '저장'),
+      );
+      expect(save.onPressed, isNull);
+    });
+
+    testWidgets('켜져 있을 때 끄면 저장된 지역을 지운다', (tester) async {
+      final service = FakeSettingsService(member)..weatherRegion = seoul;
+      await openSettings(tester, service);
+      expect(switchOn(tester), isTrue);
+      expect(find.text('서울특별시 종로구'), findsOneWidget);
+
+      await tester.tap(weatherSwitch);
+      await tester.pumpAndSettle();
+
+      expect(service.weatherSaves, [null]);
+      expect(switchOn(tester), isFalse);
+    });
+
+    testWidgets('저장에 실패하면 안내하고 꺼진 그대로다', (tester) async {
+      final service = FakeSettingsService(member)
+        ..weatherSaveError = const SettingsException('지역을 저장하지 못했어요.');
+      await openSettings(tester, service);
+
+      await tester.tap(weatherSwitch);
+      await tester.pumpAndSettle();
+      await pickSeoulJongno(tester);
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('지역을 저장하지 못했어요.'), findsOneWidget);
+      expect(switchOn(tester), isFalse);
+    });
+  });
 }

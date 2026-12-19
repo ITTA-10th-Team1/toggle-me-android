@@ -42,7 +42,8 @@ class GuestIntroScreen extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               ElevatedButton(
-                onPressed: () => context.go('${AppRoutes.room}?guest=1'),
+                // 날씨 지역을 고른 뒤 비회원 방으로 가요.
+                onPressed: () => context.go(AppRoutes.guestWeatherRegion),
                 child: const Text('비회원으로 계속하기'),
               ),
               const SizedBox(height: 12),
