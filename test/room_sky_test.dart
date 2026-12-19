@@ -10,6 +10,9 @@ void main() {
   final moon = find.byKey(const ValueKey('moon'));
   final cloud = find.byKey(const ValueKey('cloud'));
 
+  String artAsset(WidgetTester tester, Finder finder) =>
+      (tester.widget<Image>(finder).image as AssetImage).assetName;
+
   Widget sky(
     RoomWeather? weather,
     DateTime Function() now, {
@@ -46,6 +49,12 @@ void main() {
     void expectTheme(bool isNight) {
       expect(moon, isNight ? findsOneWidget : findsNothing);
       expect(sun, isNight ? findsNothing : findsOneWidget);
+      expect(
+        artAsset(tester, isNight ? moon : sun),
+        isNight
+            ? 'assets/room/raster/weather_moon.png'
+            : 'assets/room/raster/weather_sun.png',
+      );
       final loader = tester
           .widget<SvgPicture>(find.byType(SvgPicture))
           .bytesLoader;
@@ -103,6 +112,14 @@ void main() {
         ]) {
           await tester.pumpWidget(sky(weather, () => clock));
           expect(cloud, hasCloud ? findsOneWidget : findsNothing);
+          if (hasCloud) {
+            expect(
+              artAsset(tester, cloud),
+              weather == RoomWeather.cloudy
+                  ? 'assets/room/raster/weather_cloud_dark.png'
+                  : 'assets/room/raster/weather_cloud_light.png',
+            );
+          }
           expect(moon, findsNothing);
           expect(sun, findsNothing);
           expect(

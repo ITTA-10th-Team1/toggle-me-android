@@ -35,7 +35,6 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
   RoomData? room;
   String? error;
   bool loading = true;
-  bool leaving = false;
   int generation = 0;
   late final guideProgress = widget.guideProgress ?? GuideProgressStore();
   bool guideChecked = false;
@@ -109,7 +108,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
         ).toString(),
         extra: run,
       );
-      if (!mounted || leaving) return;
+      if (!mounted) return;
       if (run != null && _run == run) {
         if (run.finished) {
           await showDialog<void>(
@@ -156,7 +155,6 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
     final account = memberId;
     if (state == AppLifecycleState.resumed &&
         account != null &&
-        !leaving &&
         !loading &&
         _run == null &&
         ModalRoute.of(context)?.isCurrent == true) {
@@ -176,7 +174,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
         return;
       }
       final me = await repo.me();
-      if (!mounted || leaving || request != generation) return;
+      if (!mounted || request != generation) return;
       final account = (me['memberId'] as num).toInt();
       if (memberId != account) {
         _weather = null;
@@ -191,7 +189,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
         return;
       }
       final data = await repo.load(memberId: account);
-      if (!mounted || leaving || request != generation) return;
+      if (!mounted || request != generation) return;
       if (data == null) {
         context.go(AppRoutes.memberSetup);
         return;
@@ -215,7 +213,6 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
         }
       }
       if (mounted &&
-          !leaving &&
           _run == null &&
           request == generation &&
           ModalRoute.of(context)?.isCurrent == true) {
@@ -236,7 +233,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
   }
 
   Future<void> _loadWeather(int account, int request) async {
-    bool isActive() => mounted && !leaving && memberId == account;
+    bool isActive() => mounted && memberId == account;
     final region = await const WeatherRegionStore().read(memberId: account);
     if (!isActive() || request != generation) return;
     if (_weatherRegion != region) {
@@ -261,7 +258,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
 
   Future<void> open(String path) async {
     await context.push(path);
-    if (mounted && !leaving) await load();
+    if (mounted) await load();
   }
 
   Future<void> openRecording() async {
@@ -278,10 +275,10 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
     } finally {
       _opening = false;
     }
-    if (!mounted || leaving) return;
+    if (!mounted) return;
     if (run?.skipped == true) await _finish();
     if (run != null && furnitureTypeId == null) return;
-    if (mounted && !leaving) {
+    if (mounted) {
       await load(
         recordedFurnitureTypeId: furnitureTypeId,
         recordedBy: recordingMemberId,
@@ -301,15 +298,15 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
   }
 
   Future<void> editRoom(RoomData data, {bool replayGuide = false}) async {
-    if (_openingEditor || leaving || _run != null) return;
+    if (_openingEditor || _run != null) return;
     _openingEditor = true;
     final request = generation;
     try {
       final session = await repo.api.captureSession(
-        isActive: () => mounted && !leaving && generation == request,
+        isActive: () => mounted && generation == request,
       );
       final member = await repo.me(session: session);
-      if (!mounted || leaving || generation != request) return;
+      if (!mounted || generation != request) return;
       if ((member['memberId'] as num).toInt() != memberId) {
         await load();
         return;
@@ -325,7 +322,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
       }());
       final showGuide =
           replayGuide || !await guideProgress.hasCompletedRoomEdit(account);
-      if (!mounted || leaving || generation != request) return;
+      if (!mounted || generation != request) return;
       final saved = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (_) => RoomEditScreen(
@@ -337,18 +334,18 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
           ),
         ),
       );
-      if (saved == true && mounted && !leaving && generation == request) {
+      if (saved == true && mounted && generation == request) {
         await load();
       }
     } on MemberApiException catch (error) {
-      if (mounted && !leaving) showAppNotice(context, error.message);
+      if (mounted) showAppNotice(context, error.message);
     } finally {
       _openingEditor = false;
     }
   }
 
   Future<void> showGuide() async {
-    if (guideOpen || leaving || memberId == null) return;
+    if (guideOpen || memberId == null) return;
     guideOpen = true;
     final account = memberId!;
     try {
@@ -373,18 +370,6 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
     } finally {
       guideOpen = false;
     }
-  }
-
-  Future<void> logout() async {
-    if (leaving) return;
-    leaving = true;
-    generation++;
-    try {
-      await repo.api.logout();
-    } catch (_) {
-      if (mounted) showAppNotice(context, '기기에서는 로그아웃했어요. 서버 연결은 확인하지 못했어요.');
-    }
-    if (mounted) context.go(AppRoutes.login);
   }
 
   @override
@@ -487,9 +472,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
                 }
                 _openCollection(furniture.typeId);
               },
-              onLogout: logout,
               onProfile: () => open(AppRoutes.mypage),
-              onGuide: showGuide,
               onEdit: () => editRoom(data),
               onRecord: openRecording,
               onShare: () => showShareTasteDialog(
