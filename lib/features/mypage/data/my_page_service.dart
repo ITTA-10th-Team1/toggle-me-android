@@ -1,5 +1,6 @@
 import '../../../core/network/member_api.dart';
 import 'models/my_page_data.dart';
+import 'models/my_profile.dart';
 
 /// 마이페이지 정보를 가져오는 틀. 화면은 이 틀만 알아요.
 /// 테스트에서는 가짜 서비스를 넣어서 서버 없이 화면을 확인해요.
@@ -57,6 +58,7 @@ class ApiMyPageService implements MyPageService {
 
       return MyPageData.fromRecords(
         nickname: me['nickname'] as String? ?? '',
+        profileImageUrl: MyProfile.profileImageUrlOf(me),
         furnitureTypes: furnitureTypes,
         items: items,
       );

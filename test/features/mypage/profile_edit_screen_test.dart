@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
+import 'package:toggle_me/features/mypage/data/models/my_profile.dart';
 import 'package:toggle_me/features/mypage/data/profile_edit_service.dart';
 import 'package:toggle_me/features/mypage/presentation/profile_edit_screen.dart';
 
@@ -18,12 +19,23 @@ final _photo = Uint8List.fromList(
   ),
 );
 
+/// 서버에 저장돼 있는 프로필 사진 주소 (테스트용)
+const _savedUrl = 'https://example.test/profile/saved.jpg';
+
+/// 화면에 [url] 사진이 보이는지 찾아요.
+Finder _networkPhoto(String url) => find.byWidgetPredicate(
+  (w) =>
+      w is Image &&
+      w.image is NetworkImage &&
+      (w.image as NetworkImage).url == url,
+);
+
 void main() {
   /// 마이페이지에서 프로필 편집으로 들어온 상태. 돌아갈 때 받은 값을 화면에 보여줘요.
   Future<FakeProfileEditService> openScreen(
     WidgetTester tester, {
     FakeProfileEditService? service,
-    String? initialNickname = '토글이',
+    MyProfile? initialProfile = const MyProfile(nickname: '토글이'),
     ProfilePhotoPicker? pickPhoto,
   }) async {
     tester.view.physicalSize = const Size(393, 852);
@@ -59,7 +71,7 @@ void main() {
         GoRoute(
           path: AppRoutes.mypageProfile,
           builder: (context, state) => ProfileEditScreen(
-            initialNickname: initialNickname,
+            initialProfile: initialProfile,
             service: fake,
             pickPhoto: pickPhoto,
           ),
@@ -161,20 +173,21 @@ void main() {
       expect(saveButton(tester).onPressed, isNotNull);
     });
 
-    testWidgets('넘겨받은 닉네임이 없으면 서버에서 불러온다', (tester) async {
+    testWidgets('넘겨받은 프로필이 없으면 서버에서 닉네임과 사진을 불러온다', (tester) async {
       await openScreen(
         tester,
-        service: FakeProfileEditService(nickname: '서버닉'),
-        initialNickname: null,
+        service: FakeProfileEditService(nickname: '서버닉', photoUrl: _savedUrl),
+        initialProfile: null,
       );
 
       expect(find.text('서버닉'), findsOneWidget);
+      expect(_networkPhoto(_savedUrl), findsOneWidget);
     });
 
     testWidgets('불러오지 못하면 다시 시도할 수 있다', (tester) async {
       final service = FakeProfileEditService()
         ..loadError = const ProfileEditException('정보를 불러오지 못했어요.');
-      await openScreen(tester, service: service, initialNickname: null);
+      await openScreen(tester, service: service, initialProfile: null);
       expect(find.text('정보를 불러오지 못했어요.'), findsOneWidget);
 
       service.loadError = null;
@@ -231,9 +244,75 @@ void main() {
       expect(saveButton(tester).onPressed, isNull);
     });
 
+    testWidgets('앨범에서 고르고 저장하면 사진을 저장하고 마이페이지로 돌아간다', (tester) async {
+      final service = await openScreen(tester, pickPhoto: () async => _photo);
+
+      await choose(tester, '앨범에서 선택');
+      await tapSave(tester);
+
+      expect(service.savedPhotos, [_photo]);
+      expect(service.deleteCount, 0);
+      expect(service.savedNicknames, isEmpty);
+      expect(find.text('MYPAGE true'), findsOneWidget);
+    });
+
+    testWidgets('저장된 사진을 처음에 보여준다', (tester) async {
+      await openScreen(
+        tester,
+        initialProfile: const MyProfile(
+          nickname: '토글이',
+          profileImageUrl: _savedUrl,
+        ),
+      );
+
+      expect(_networkPhoto(_savedUrl), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('저장된 사진을 기본 이미지로 바꾸고 저장하면 사진을 지운다', (tester) async {
+      final service = await openScreen(
+        tester,
+        service: FakeProfileEditService(photoUrl: _savedUrl),
+        initialProfile: const MyProfile(
+          nickname: '토글이',
+          profileImageUrl: _savedUrl,
+        ),
+      );
+
+      await choose(tester, '기본 이미지로 변경');
+      // 저장 전에도 기본 이미지로 보여주고, 저장이 켜져요.
+      expect(_networkPhoto(_savedUrl), findsNothing);
+      expect(saveButton(tester).onPressed, isNotNull);
+
+      await tapSave(tester);
+
+      expect(service.deleteCount, 1);
+      expect(service.savedPhotos, isEmpty);
+      expect(find.text('MYPAGE true'), findsOneWidget);
+    });
+
+    testWidgets('저장된 사진이 있을 때 새로 고른 뒤 기본 이미지로 바꾸면 지우기로 저장한다', (tester) async {
+      final service = await openScreen(
+        tester,
+        service: FakeProfileEditService(photoUrl: _savedUrl),
+        initialProfile: const MyProfile(
+          nickname: '토글이',
+          profileImageUrl: _savedUrl,
+        ),
+        pickPhoto: () async => _photo,
+      );
+
+      await choose(tester, '앨범에서 선택');
+      await choose(tester, '기본 이미지로 변경');
+      await tapSave(tester);
+
+      expect(service.savedPhotos, isEmpty);
+      expect(service.deleteCount, 1);
+    });
+
     testWidgets('사진 저장이 안 되면 안내하고, 같이 바꾼 닉네임은 저장된다', (tester) async {
       final service = FakeProfileEditService()
-        ..photoError = const ProfileEditException('프로필 사진 저장은 아직 준비 중이에요.');
+        ..photoError = const ProfileEditException('사진을 저장하지 못했어요.');
       await openScreen(tester, service: service, pickPhoto: () async => _photo);
 
       await tester.enterText(field(), '새닉네임');
@@ -241,7 +320,7 @@ void main() {
       await tapSave(tester);
 
       expect(service.savedNicknames, ['새닉네임']);
-      expect(find.text('프로필 사진 저장은 아직 준비 중이에요.'), findsOneWidget);
+      expect(find.text('사진을 저장하지 못했어요.'), findsOneWidget);
       expect(find.text('프로필 편집'), findsOneWidget);
 
       // 닉네임은 이미 저장됐으니, 나가면 마이페이지에 저장했다고 알려줘요.
