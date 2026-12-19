@@ -27,14 +27,16 @@ class ProfileEditException implements Exception {
 }
 
 /// 실제 서버를 쓰는 프로필 편집
-/// - GET /api/v1/members/me            → 닉네임
-/// - PATCH /api/v1/members/me/profile  → 닉네임 저장 (최초 프로필 설정과 같은 API)
+/// - GET /api/v1/members/me             → 닉네임
+/// - PATCH /api/v1/members/me/nickname  → 닉네임 저장 (온보딩을 마친 회원도 바꿀 수 있어요)
+///   (최초 프로필 설정용 /me/profile은 handle도 필요하고 온보딩이 끝나면 거절해서 쓰지 않아요.
+///    백엔드 #115에서 추가된 API예요)
 class ApiProfileEditService implements ProfileEditService {
   ApiProfileEditService({MemberApi? api}) : _api = api ?? memberApi;
 
   final MemberApi _api;
 
-  static const profilePath = '/api/v1/members/me/profile';
+  static const nicknamePath = '/api/v1/members/me/nickname';
 
   @override
   Future<String> loadNickname() async {
@@ -50,7 +52,7 @@ class ApiProfileEditService implements ProfileEditService {
   @override
   Future<void> saveNickname(String nickname) async {
     try {
-      await _api.request('PATCH', profilePath, data: {'nickname': nickname});
+      await _api.request('PATCH', nicknamePath, data: {'nickname': nickname});
     } on MemberApiException catch (e) {
       throw ProfileEditException(e.message);
     }
