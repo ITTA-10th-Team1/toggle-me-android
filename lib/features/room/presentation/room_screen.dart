@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import '../../../core/widgets/app_notice.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'room_bottom_bar.dart';
 import 'room_background.dart';
@@ -17,7 +16,6 @@ import '../../auth/data/guest_session.dart';
 import '../data/room_weather_service.dart';
 import '../data/weather_region_store.dart';
 import '../domain/room_furniture_catalog.dart';
-import '../../guide/presentation/guide_book_icon.dart';
 import 'room_action_icon.dart';
 import 'room_sky.dart';
 
@@ -26,8 +24,6 @@ class RoomScreen extends StatefulWidget {
   const RoomScreen({
     super.key,
     this.onProfile,
-    this.onLogout,
-    this.onGuide,
     this.onRecord,
     this.recordKey,
     this.onBounds,
@@ -54,8 +50,6 @@ class RoomScreen extends StatefulWidget {
   final int? sparklingFurnitureTypeId;
   final RoomWeather? weather;
   final bool useGuestWeather;
-  final VoidCallback? onLogout;
-  final VoidCallback? onGuide;
   final VoidCallback? onRecord;
   final VoidCallback? onShare;
   final VoidCallback? onEdit;
@@ -199,21 +193,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   static const _background = AppColors.roomBackground;
-  Widget _svg(String name, {double? width, double? height}) => name == 'profile'
-      ? ClipOval(
-          child: Image.asset(
-            'assets/room/raster/profile.png',
-            width: width,
-            height: height,
-            fit: BoxFit.cover,
-          ),
-        )
-      : SvgPicture.asset(
-          'assets/room/icons/$name.svg',
-          width: width,
-          height: height,
-        );
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -232,58 +211,45 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     child: Column(
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                tooltip: '마이페이지',
-                                style: IconButton.styleFrom(
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.fromLTRB(10, 14, 10, 0),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Image.asset(
+                                  'assets/room/raster/title.png',
+                                  width: 120,
+                                  height: 24,
+                                  semanticLabel: 'Toggle me',
                                 ),
-                                onPressed: widget.onProfile,
-                                icon: _svg('profile', width: 46, height: 46),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 46,
-                                  maxWidth: 46,
-                                  minHeight: 46,
-                                  maxHeight: 46,
+                                Positioned(
+                                  left: 0,
+                                  child: IconButton(
+                                    tooltip: '마이페이지',
+                                    style: IconButton.styleFrom(
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: widget.onProfile,
+                                    icon: ClipOval(
+                                      child: Image.asset(
+                                        'assets/room/raster/profile.png',
+                                        width: 46,
+                                        height: 46,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 46,
+                                      height: 46,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              IconButton(
-                                tooltip: '로그아웃',
-                                onPressed: widget.onLogout,
-                                icon: _svg('logout', width: 46, height: 46),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 46,
-                                  height: 46,
-                                ),
-                                style: IconButton.styleFrom(
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              IconButton(
-                                tooltip: '이용가이드',
-                                style: IconButton.styleFrom(
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                onPressed: widget.onGuide,
-                                icon: const GuideBookIcon(),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 46,
-                                  maxWidth: 46,
-                                  minHeight: 46,
-                                  maxHeight: 46,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 22),

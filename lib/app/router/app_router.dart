@@ -23,7 +23,6 @@ import '../../features/social/presentation/friend_list_screen.dart';
 import '../../features/social/presentation/widgets/share_taste_dialog.dart';
 import '../../features/feed/presentation/feed_screen.dart';
 import '../../features/item_detail/presentation/item_detail_screen.dart';
-import '../../features/guide/presentation/usage_guide_screen.dart';
 import '../../features/mypage/data/models/my_page_data.dart';
 import '../../features/mypage/presentation/hashtag_cloud_screen.dart';
 import '../../features/mypage/presentation/my_page_screen.dart';
@@ -155,8 +154,6 @@ final GoRouter appRouter = GoRouter(
             );
           },
           onProfile: () => context.push(AppRoutes.mypage),
-          onLogout: () => context.go(AppRoutes.login),
-          onGuide: () => showUsageGuide(context),
           onRecord: openRecording,
           onShare: () => showShareTasteDialog(
             context,

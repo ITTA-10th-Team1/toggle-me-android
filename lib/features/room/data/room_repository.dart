@@ -28,14 +28,14 @@ class RoomRepository {
       .map((e) => Map<String, dynamic>.from(e as Map))
       .toList();
 
-  Future<RoomData?> load({int? memberId}) async {
-    final rooms = await list('/api/v1/rooms');
+  Future<RoomData?> load({int? memberId, MemberApiSession? session}) async {
+    final rooms = await list('/api/v1/rooms', session: session);
     if (rooms.isEmpty) return null;
     final room = rooms.first;
     final id = (room['id'] as num).toInt();
-    final floorId = await _firstFloorId(id);
-    final furniture = await _floorFurniture(id, floorId);
-    final tags = await list('/api/v1/rooms/$id/tags');
+    final floorId = await _firstFloorId(id, session: session);
+    final furniture = await _floorFurniture(id, floorId, session: session);
+    final tags = await list('/api/v1/rooms/$id/tags', session: session);
     return RoomData(
       id: id,
       floorId: floorId,
