@@ -16,7 +16,7 @@ function playRoomSaveSparkle(viewer, nodeName, {
   let left = 1, right = -1, bottom = 1, top = -1;
   furniture.traverseVisible(node => {
     if (!node.isMesh) return;
-    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    node.geometry.computeBoundingBox();
     const bounds = node.geometry.boundingBox;
     if (!bounds || bounds.isEmpty()) return;
     const point = bounds.min.clone();
@@ -60,8 +60,8 @@ function playRoomSaveSparkle(viewer, nodeName, {
       (x0 + width) / viewerRect.width, (y0 + height) / viewerRect.height,
     ]));
   }
-  const columns = Math.min(30, Math.max(3, Math.ceil(width / 4)));
-  const rows = Math.min(40, Math.max(3, Math.ceil(height / 4)));
+  const columns = Math.min(48, Math.ceil(width / 4));
+  const rows = Math.min(64, Math.ceil(height / 4));
   const cellWidth = width / columns;
   const cellHeight = height / rows;
   const hits = [];

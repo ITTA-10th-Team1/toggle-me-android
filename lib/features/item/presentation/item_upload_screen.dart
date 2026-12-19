@@ -69,6 +69,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         _photo,
         busy ? '사진을 보고 어울리는 가구를 찾고 있어요.' : '먼저 사진을 올려요.\nAI가 어울리는 가구를 골라줄 거예요.',
         emphasis: '사진',
+        busy: busy,
         blockTarget: busy,
       ),
       3 => CoachStep(
@@ -119,6 +120,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         '이제 ‘기록하기’를 눌러주세요!',
         emphasis: '‘기록하기’',
         above: true,
+        onNext: state.isSubmitting || busy ? null : _handleSubmit,
         blockTarget: state.isSubmitting,
       ),
       _ => null,

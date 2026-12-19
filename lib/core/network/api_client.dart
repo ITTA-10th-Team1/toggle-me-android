@@ -79,7 +79,19 @@ class ApiClient {
     );
   }
 
-  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  /// Configure with `--dart-define` or `--dart-define-from-file`.
+  static final String apiBaseUrl = _readBaseUrl();
+
+  static String _readBaseUrl() {
+    final value = const String.fromEnvironment('API_BASE_URL').trim();
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty) {
+      return '';
+    }
+    return value;
+  }
 
   late final Dio _dio;
   String? _accessToken;

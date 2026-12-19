@@ -37,8 +37,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _resume() async {
-    final repo = widget.repository ?? RoomRepository(memberApi);
     try {
+      final repo = widget.repository ?? RoomRepository(memberApi);
       if (!await repo.api.hasSession || !mounted) return;
       final me = await repo.me();
       if (!mounted ||

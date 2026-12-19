@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
 import 'models/auth_error_code.dart';
 
 /// 인증 API에 요청을 보내는 담당.
@@ -12,10 +13,6 @@ import 'models/auth_error_code.dart';
 class AuthApiClient {
   AuthApiClient({Dio? dio}) : _dio = dio ?? _createDio();
 
-  /// 서버 주소는 코드에 직접 쓰지 않고, 실행할 때
-  /// --dart-define-from-file=dart_defines.json 으로 넣어요.
-  static const _baseUrl = String.fromEnvironment('API_BASE_URL');
-
   static const _timeout = Duration(seconds: 10);
 
   final Dio _dio;
@@ -23,7 +20,7 @@ class AuthApiClient {
   static Dio _createDio() {
     return Dio(
       BaseOptions(
-        baseUrl: _baseUrl,
+        baseUrl: ApiClient.apiBaseUrl,
         connectTimeout: _timeout, // 서버에 연결하기까지
         receiveTimeout: _timeout, // 응답을 다 받기까지
         contentType: Headers.jsonContentType,

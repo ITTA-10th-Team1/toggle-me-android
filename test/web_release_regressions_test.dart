@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
@@ -108,6 +109,44 @@ class _UnavailableStorage extends ItemRecommendationStorage {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('startup can show onboarding without an available session', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(
+      const MaterialApp(home: OnboardingScreen(resumeSession: true)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('비회원으로 시작하기'), findsOneWidget);
+  });
+
+  final configuredUri = Uri.tryParse(
+    const String.fromEnvironment('API_BASE_URL').trim(),
+  );
+  testWidgets(
+    'startup leaves the spinner when a saved session has no valid API URL',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        TokenStorage.accessTokenKey: 'saved-access-token',
+        TokenStorage.refreshTokenKey: 'saved-refresh-token',
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      expect(ApiClient.apiBaseUrl, isEmpty);
+
+      await tester.pumpWidget(
+        const MaterialApp(home: OnboardingScreen(resumeSession: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('비회원으로 시작하기'), findsOneWidget);
+    },
+    skip:
+        configuredUri != null &&
+        (configuredUri.scheme == 'https' || configuredUri.scheme == 'http') &&
+        configuredUri.host.isNotEmpty,
+  );
 
   testWidgets('session restore waits without flashing onboarding before room', (
     tester,

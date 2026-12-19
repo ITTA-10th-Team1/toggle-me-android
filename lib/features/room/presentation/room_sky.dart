@@ -5,21 +5,25 @@ import 'package:flutter/material.dart';
 
 import '../domain/room_weather.dart';
 
-/// A Flutter overlay in the empty space above the room's sloping walls.
-class RoomSky extends StatefulWidget {
-  const RoomSky({super.key, required this.weather, this.now = DateTime.now});
+/// Drive the home background and sky from the same Korean civil time.
+class RoomDaylight extends StatefulWidget {
+  const RoomDaylight({
+    super.key,
+    required this.builder,
+    this.now = DateTime.now,
+  });
 
-  final RoomWeather weather;
+  final Widget Function(BuildContext context, bool isNight) builder;
   final DateTime Function() now;
 
   @override
-  State<RoomSky> createState() => _RoomSkyState();
+  State<RoomDaylight> createState() => _RoomDaylightState();
 }
 
-class _RoomSkyState extends State<RoomSky>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _RoomDaylightState extends State<RoomDaylight>
+    with WidgetsBindingObserver {
   Timer? _transition;
-  bool _daytime = false;
+  late bool _isNight;
 
   @override
   void initState() {
@@ -29,11 +33,9 @@ class _RoomSkyState extends State<RoomSky>
   }
 
   @override
-  void didUpdateWidget(RoomSky oldWidget) {
+  void didUpdateWidget(RoomDaylight oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.weather != oldWidget.weather || widget.now != oldWidget.now) {
-      _updateTime();
-    }
+    if (widget.now != oldWidget.now) _updateTime();
   }
 
   @override
@@ -41,26 +43,67 @@ class _RoomSkyState extends State<RoomSky>
     if (state == AppLifecycleState.resumed) setState(_updateTime);
   }
 
-  // Shift UTC for Korean civil time, independent of the device time zone.
   void _updateTime() {
     _transition?.cancel();
-    if (widget.weather != RoomWeather.clear) return;
     final kst = widget.now().toUtc().add(const Duration(hours: 9));
-    _daytime = kst.hour >= 6 && kst.hour < 18;
-    final nextHour = kst.hour < 6 ? 6 : (_daytime ? 18 : 30);
+    _isNight = kst.hour < 6 || kst.hour >= 18;
+    final nextHour = kst.hour < 6 ? 6 : (kst.hour < 18 ? 18 : 30);
     final next = DateTime.utc(kst.year, kst.month, kst.day, nextHour);
     _transition = Timer(next.difference(kst), () => setState(_updateTime));
   }
 
+  @override
+  void dispose() {
+    _transition?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _isNight);
+}
+
+class RoomSky extends StatefulWidget {
+  const RoomSky({super.key, required this.weather, required this.isNight});
+  final RoomWeather? weather;
+  final bool isNight;
+
+  @override
+  State<RoomSky> createState() => _RoomSkyState();
+}
+
+class _RoomSkyState extends State<RoomSky> with SingleTickerProviderStateMixin {
   late final _cycle = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 24),
   );
 
+  bool get _showCloud =>
+      widget.weather == RoomWeather.cloudy ||
+      widget.weather == RoomWeather.partlyCloudy;
+  bool get _showOrb =>
+      widget.weather == null || widget.weather == RoomWeather.clear;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(RoomSky oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.weather != widget.weather ||
+        oldWidget.isNight != widget.isNight) {
+      _syncAnimation();
+    }
+  }
+
+  void _syncAnimation() {
+    final animate =
+        _showCloud || (!widget.isNight && widget.weather == RoomWeather.clear);
+    if (!animate || MediaQuery.disableAnimationsOf(context)) {
+      _cycle.stop();
       _cycle.value = 0;
     } else if (!_cycle.isAnimating) {
       _cycle.repeat();
@@ -69,65 +112,69 @@ class _RoomSkyState extends State<RoomSky>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _transition?.cancel();
     _cycle.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final clear = widget.weather == RoomWeather.clear;
+    final weather = widget.weather;
     return IgnorePointer(
       child: ExcludeSemantics(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
-            // The roof peak sits roughly 0.4 room widths above the centre.
             final clearance = math.max(height * .09, height / 2 - width * .40);
             final y = math.min(
               math.min(height * .16, width * .25),
               clearance / 2,
             );
-            final extent = math.min(
-              width * (clear ? .24 : .31),
-              y * (clear ? 1.55 : 2.8),
-            );
-            final size = Size(extent, clear ? extent : extent * .58);
+            final orb = math.min(width * .24, y * 1.55);
+            final cloud = math.min(width * .31, y * 2.8);
             return AnimatedBuilder(
               animation: _cycle,
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    key: ValueKey(
-                      clear ? (_daytime ? 'sun' : 'moon') : 'cloud',
-                    ),
-                    size: size,
-                    painter: clear
-                        ? (_daytime
-                              ? const _SunPainter()
-                              : const _MoonPainter())
-                        : _CloudPainter(
-                            dark: widget.weather == RoomWeather.cloudy,
-                          ),
-                  ),
-                ),
-              ),
-              builder: (context, child) {
+              builder: (context, _) {
                 final phase = _cycle.value * 2 * math.pi;
-                final x = clear ? .26 : .5 - .24 * math.cos(phase);
-                return Transform.translate(
-                  offset: Offset(
-                    width * x - size.width / 2,
-                    y -
-                        size.height / 2 +
-                        (clear
-                            ? math.min(3.0, y * .15) * math.sin(phase * 3)
-                            : 0),
-                  ),
-                  child: child,
+                return Stack(
+                  children: [
+                    if (_showOrb)
+                      Positioned(
+                        top:
+                            y -
+                            orb / 2 +
+                            math.min(3.0, y * .15) * math.sin(phase * 3),
+                        left: width * .26 - orb / 2,
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: ValueKey(widget.isNight ? 'moon' : 'sun'),
+                            size: Size.square(orb),
+                            painter: widget.isNight
+                                ? const _MoonPainter()
+                                : const _SunPainter(),
+                          ),
+                        ),
+                      ),
+                    if (_showCloud)
+                      Positioned(
+                        top: y - cloud * .29,
+                        left:
+                            width *
+                                (widget.isNight
+                                    ? .67 - .16 * math.cos(phase)
+                                    : .50 - .24 * math.cos(phase)) -
+                            cloud / 2,
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: const ValueKey('cloud'),
+                            size: Size(cloud, cloud * .58),
+                            painter: _CloudPainter(
+                              dark: weather == RoomWeather.cloudy,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 );
               },
             );
