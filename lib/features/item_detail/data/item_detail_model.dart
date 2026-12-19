@@ -10,6 +10,7 @@ class ItemDetailModel {
     required this.visibility,
     required this.tags,
     required this.createdAt,
+    this.analysisId,
   });
 
   final int id;
@@ -22,6 +23,7 @@ class ItemDetailModel {
   final String visibility;
   final List<String> tags;
   final DateTime createdAt;
+  final int? analysisId;
 
   bool get isPublic => visibility.toUpperCase() == 'PUBLIC';
 
@@ -39,6 +41,7 @@ class ItemDetailModel {
           .map((tag) => tag.toString())
           .toList(),
       createdAt: DateTime.parse(json['createdAt'].toString()),
+      analysisId: (json['analysisId'] as num?)?.toInt(),
     );
   }
 }

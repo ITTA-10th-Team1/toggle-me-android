@@ -6,6 +6,7 @@ import '../../../item/presentation/providers/item_upload_provider.dart';
 import '../../data/item_detail_model.dart';
 import '../../data/item_detail_repository.dart';
 import '../../../item/data/item_recommendation_storage.dart';
+import '../../../item/data/item_repository.dart';
 
 final itemDetailRepositoryProvider = Provider<ItemDetailRepository>((ref) {
   return ItemDetailRepository(ref.watch(apiClientProvider));
@@ -27,6 +28,8 @@ class ItemDetailState {
     this.isUpdatingMemo = false,
     this.tvRecommendations = const [],
     this.vanityRecommendations = const [],
+    this.isReporting = false,
+    this.hasReported = false,
   });
 
   final ItemDetailModel? item;
@@ -43,6 +46,8 @@ class ItemDetailState {
   final bool hasLoadedRecommendations;
   final bool isUpdatingVisibility;
   final bool isUpdatingMemo;
+  final bool isReporting;
+  final bool hasReported;
 
   ItemDetailState copyWith({
     ItemDetailModel? item,
@@ -62,6 +67,8 @@ class ItemDetailState {
     bool? isUpdatingMemo,
     List<TvRecommendationModel>? tvRecommendations,
     List<VanityRecommendationModel>? vanityRecommendations,
+    bool? isReporting,
+    bool? hasReported,
   }) {
     return ItemDetailState(
       item: clearItem ? null : item ?? this.item,
@@ -83,6 +90,8 @@ class ItemDetailState {
       tvRecommendations: tvRecommendations ?? this.tvRecommendations,
       vanityRecommendations:
           vanityRecommendations ?? this.vanityRecommendations,
+      isReporting: isReporting ?? this.isReporting,
+      hasReported: hasReported ?? this.hasReported,
     );
   }
 }
@@ -229,6 +238,48 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
         isLoadingRecommendations: false,
         recommendationError: requestErrorMessage(e),
       );
+    }
+  }
+
+  /// AI 분석 결과 신고
+  Future<bool> reportAnalysis({
+    required List<String> targets,
+    required String reason,
+  }) async {
+    final analysisId = state.item?.analysisId;
+
+    if (analysisId == null ||
+        state.isReporting ||
+        state.hasReported ||
+        state.isDeleting) {
+      return false;
+    }
+
+    state = state.copyWith(isReporting: true, clearError: true);
+
+    try {
+      await ref
+          .read(itemRepositoryProvider)
+          .reportAnalysis(
+            analysisId: analysisId.toString(),
+            targets: targets,
+            reason: reason,
+          );
+
+      if (!ref.mounted) return false;
+
+      state = state.copyWith(isReporting: false, hasReported: true);
+
+      return true;
+    } catch (e) {
+      if (!ref.mounted) return false;
+
+      state = state.copyWith(
+        isReporting: false,
+        errorMessage: requestErrorMessage(e),
+      );
+
+      return false;
     }
   }
 

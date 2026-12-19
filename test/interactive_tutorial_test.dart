@@ -81,6 +81,7 @@ class _Repo extends ItemRepository {
   @override
   Future<int> registerItem({
     required String imageKey,
+    String? linkUrl,
     required int furnitureTypeId,
     required String memo,
     required String visibility,
@@ -138,7 +139,9 @@ class _Detail extends ItemDetailNotifier {
   @override
   Future<void> fetchRecommendations(int itemId) async {
     state = state.copyWith(
-      recommendations: const [ItemRecommendationModel(name: '파르페')],
+      recommendations: const [
+        ItemRecommendationModel(name: '파르페', imageUrl: ''),
+      ],
     );
   }
 }

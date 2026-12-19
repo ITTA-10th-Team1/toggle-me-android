@@ -749,6 +749,20 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   }
 
   Future<void> _showReportSheet() async {
+    final detailState = ref.read(itemDetailProvider);
+    final item = detailState.item;
+
+    // AI 분석 결과가 없는 기록은 신고할 수 없음
+    if (item?.analysisId == null) {
+      showAppNotice(context, '신고할 수 있는 AI 분석 결과가 없어요.');
+      return;
+    }
+
+    // 중복 신고 방지
+    if (detailState.isReporting || detailState.hasReported) {
+      return;
+    }
+
     final result = await showModalBottomSheet<ItemReportSelection>(
       context: context,
       isScrollControlled: true,
@@ -758,10 +772,21 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     if (!mounted || result == null) return;
 
-    // 상세 페이지에서는 analysisId를 확인할 수 없어
-    // 현재는 신고 바텀시트 UI만 연결합니다.
-    debugPrint('신고 대상: ${result.targets}');
-    debugPrint('신고 이유: ${result.reason}');
+    // 신고 API 호출
+    final success = await ref
+        .read(itemDetailProvider.notifier)
+        .reportAnalysis(targets: result.targets, reason: result.reason);
+
+    if (!mounted) return;
+
+    if (success) {
+      showAppNotice(context, '신고가 접수되었습니다.');
+    } else {
+      final message =
+          ref.read(itemDetailProvider).errorMessage ?? '신고에 실패했어요. 다시 시도해 주세요.';
+
+      showAppNotice(context, message);
+    }
   }
 
   Widget _tagChip(String label, {bool enabled = true}) {

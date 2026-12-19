@@ -84,6 +84,7 @@ class _Upload extends ItemUploadNotifier {
     required int furnitureTypeId,
     required String memo,
     required String visibility,
+    String? linkUrl,
   }) async {
     submittedId = furnitureTypeId;
     submittedVisibility = visibility;
