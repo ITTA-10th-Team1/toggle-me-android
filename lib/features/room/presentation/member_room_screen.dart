@@ -164,17 +164,21 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
 
   Future<void> load({int? recordedFurnitureTypeId, int? recordedBy}) async {
     final request = ++generation;
+    bool isActive() => mounted && request == generation;
     setState(() {
       loading = true;
       error = null;
     });
     try {
-      if (!await repo.api.hasSession) {
-        if (mounted) context.go(AppRoutes.login);
+      final hasSession = await repo.api.hasSession;
+      if (!mounted || request != generation) return;
+      if (!hasSession) {
+        context.go(AppRoutes.login);
         return;
       }
-      final me = await repo.me();
-      if (!mounted || request != generation) return;
+      final session = await repo.api.captureSession(isActive: isActive);
+      final me = await repo.me(session: session);
+      if (!isActive()) return;
       final account = (me['memberId'] as num).toInt();
       if (memberId != account) {
         _weather = null;
@@ -188,7 +192,8 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
         if (mounted) context.go(AppRoutes.memberSetup);
         return;
       }
-      final data = await repo.load(memberId: account);
+      final data = await repo.load(memberId: account, session: session);
+      await session.ensureActive();
       if (!mounted || request != generation) return;
       if (data == null) {
         context.go(AppRoutes.memberSetup);
@@ -233,9 +238,13 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
   }
 
   Future<void> _loadWeather(int account, int request) async {
-    bool isActive() => mounted && memberId == account;
+    bool isActive() =>
+        mounted &&
+        memberId == account &&
+        request == generation &&
+        ModalRoute.of(context)?.isCurrent == true;
     final region = await const WeatherRegionStore().read(memberId: account);
-    if (!isActive() || request != generation) return;
+    if (!isActive()) return;
     if (_weatherRegion != region) {
       setState(() {
         _weatherRegion = region;
@@ -248,17 +257,14 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
       region: region,
       isActive: isActive,
     );
-    if (isActive() &&
-        request == generation &&
-        _weatherRegion == region &&
-        weather != _weather) {
+    if (isActive() && _weatherRegion == region && weather != _weather) {
       setState(() => _weather = weather);
     }
   }
 
   Future<void> open(String path) async {
     await context.push(path);
-    if (mounted) await load();
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) await load();
   }
 
   Future<void> openRecording() async {
