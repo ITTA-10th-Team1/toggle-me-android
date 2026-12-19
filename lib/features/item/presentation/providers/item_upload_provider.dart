@@ -38,7 +38,7 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
     final session = await repo.api.captureSession(isActive: () => ref.mounted);
 
     final rooms = await repo.list('/api/v1/rooms', session: session);
-    if (rooms.isEmpty) return {'box': 4};
+    if (rooms.isEmpty) return {};
 
     final furniture = await repo.furnitureForRoom(
       (rooms.first['id'] as num).toInt(),

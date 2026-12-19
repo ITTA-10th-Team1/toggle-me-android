@@ -142,6 +142,7 @@ void main() {
       expect(await c.read(recordingFurnitureProvider.future), {
         'mirror': 71,
         'desk': 103,
+        'box': 4,
       });
     },
   );
