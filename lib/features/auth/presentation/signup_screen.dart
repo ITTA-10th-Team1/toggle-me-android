@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
+import '../data/consent_service.dart';
 import '../data/consent_store.dart';
 import '../data/models/login_response.dart';
 import '../data/models/onboarding_step.dart';
@@ -18,17 +19,13 @@ import 'widgets/signup_style.dart';
 /// 닉네임, 아이디, 비밀번호, 이메일 인증을 한 화면에서 받아요.
 /// 뒤로가기: 로그인 화면
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({
-    super.key,
-    this.service,
-    this.consentStore = const ConsentStore(),
-  });
+  const SignupScreen({super.key, this.service, this.consents});
 
   /// 테스트에서 가짜 서비스를 넣을 수 있어요. 없으면 실제 서버(ApiSignupService).
   final SignupService? service;
 
-  /// 가입을 마치면 "이 계정은 약관에 동의했어요" 표시를 기기에 남겨요. (회원 설정 경로용)
-  final ConsentStore consentStore;
+  /// 가입을 마치면 약관 화면에서 받은 동의를 서버에 저장해요. 테스트에서 바꿔 끼워요.
+  final ConsentService? consents;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -60,11 +57,12 @@ class _SignupScreenState extends State<SignupScreen> {
     } finally {
       _signingUp = false;
     }
-    // 가입한 계정은 약관에 동의한 계정이에요. 회원 설정 경로에 들어갈 수 있게 표시를 남겨요.
-    // 표시를 못 남겨도 회원 설정에서 약관 화면을 한 번 더 볼 뿐이에요.
+    // 가입하면 로그인된 상태라, 약관 화면에서 받은 동의를 이제 서버에 저장해요.
+    // 저장하지 못해도 회원 설정에 들어갈 때 약관 화면에서 한 번 더 동의받을 뿐이에요.
+    final aiPhoto = SignupConsent.aiPhoto;
     SignupConsent.clear();
     try {
-      await widget.consentStore.markAgreed();
+      await (widget.consents ?? consentService).agree(aiPhoto: aiPhoto);
     } catch (_) {}
     if (!mounted) return;
     // 가입하면 바로 로그인된 상태예요. (UT 피드백: 가입 후 다시 로그인해야 함)

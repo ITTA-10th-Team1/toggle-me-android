@@ -161,6 +161,64 @@ void main() {
     });
   });
 
+  group('AI 사진 분석 동의', () {
+    Switch aiSwitch(WidgetTester tester) => tester.widget<Switch>(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('AI 사진 분석'),
+          matching: find.byType(InkWell),
+        ),
+        matching: find.byType(Switch),
+      ),
+    );
+
+    testWidgets('서버가 동의 상태를 주면 스위치로 보여주고, 끄면 철회한다', (tester) async {
+      final service = FakeSettingsService(
+        const SettingsAccount.member(nickname: '토글이', aiPhotoConsented: true),
+      );
+      await openSettings(tester, service);
+
+      expect(aiSwitch(tester).value, isTrue);
+
+      await tester.tap(find.text('AI 사진 분석'));
+      await tester.pumpAndSettle();
+
+      expect(service.aiPhotoChanges, [false]);
+      expect(aiSwitch(tester).value, isFalse);
+    });
+
+    testWidgets('꺼져 있으면 켜서 동의한다', (tester) async {
+      final service = FakeSettingsService(
+        const SettingsAccount.member(nickname: '토글이', aiPhotoConsented: false),
+      );
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('AI 사진 분석'));
+      await tester.pumpAndSettle();
+
+      expect(service.aiPhotoChanges, [true]);
+      expect(aiSwitch(tester).value, isTrue);
+    });
+
+    testWidgets('저장하지 못하면 안내하고 원래대로 둔다', (tester) async {
+      final service = FakeSettingsService(
+        const SettingsAccount.member(nickname: '토글이', aiPhotoConsented: true),
+      )..aiPhotoError = const SettingsException('잠시 후 다시 시도해 주세요.');
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('AI 사진 분석'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(aiSwitch(tester).value, isTrue);
+    });
+
+    testWidgets('서버에 동의 기능이 없거나 비회원이면 스위치를 숨긴다', (tester) async {
+      await openSettings(tester, FakeSettingsService(local));
+      expect(find.text('AI 사진 분석'), findsNothing);
+    });
+  });
+
   group('로그아웃', () {
     testWidgets('확인을 누르면 로그아웃하고 로그인 화면으로 간다', (tester) async {
       final service = FakeSettingsService(local);

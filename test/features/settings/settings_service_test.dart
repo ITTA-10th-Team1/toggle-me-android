@@ -120,6 +120,40 @@ void main() {
     guestAdapter = _Adapter((_) => (204, null));
   });
 
+  group('AI 사진 분석 동의', () {
+    test('끄면 DELETE /members/me/consents/AI_PHOTO, 켜면 POST', () async {
+      await service().setAiPhotoConsent(false);
+      expect(adapter.requests.last.method, 'DELETE');
+      expect(
+        adapter.requests.last.path,
+        '/api/v1/members/me/consents/AI_PHOTO',
+      );
+
+      await service().setAiPhotoConsent(true);
+      expect(adapter.requests.last.method, 'POST');
+      expect(adapter.requests.last.path, '/api/v1/members/me/consents');
+      expect(adapter.requests.last.data, {
+        'types': ['AI_PHOTO'],
+      });
+    });
+
+    test('서버가 거절하면 서버 문장으로 알려준다', () async {
+      adapter = _Adapter(
+        (_) => (400, {'code': 'X', 'message': '잠시 후 다시 시도해 주세요.'}),
+      );
+      await expectLater(
+        service().setAiPhotoConsent(true),
+        throwsA(
+          isA<SettingsException>().having(
+            (e) => e.message,
+            'message',
+            '잠시 후 다시 시도해 주세요.',
+          ),
+        ),
+      );
+    });
+  });
+
   group('불러오기', () {
     test('회원이면 닉네임과 저장된 로그인 방식을 돌려준다', () async {
       adapter = _Adapter((_) => (200, {'nickname': '토글이', 'guest': false}));
@@ -130,6 +164,19 @@ void main() {
       expect(account.nickname, '토글이');
       expect(account.loginMethod, LoginMethod.local);
       expect(account.isGuest, isFalse);
+    });
+
+    test('AI 사진 분석 동의 상태도 읽는다 (동의 기능 없는 서버면 null)', () async {
+      adapter = _Adapter(
+        (_) => (
+          200,
+          {'nickname': '토글이', 'missingConsents': [], 'aiPhotoConsented': true},
+        ),
+      );
+      expect((await service().load()).aiPhotoConsented, isTrue);
+
+      adapter = _Adapter((_) => (200, {'nickname': '토글이'}));
+      expect((await service().load()).aiPhotoConsented, isNull);
     });
 
     test('회원 번호도 같이 읽는다 (날씨 지역 저장용)', () async {
