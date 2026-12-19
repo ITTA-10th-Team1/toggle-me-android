@@ -14,9 +14,13 @@ import 'widgets/my_page_top_bar.dart';
 /// 마이페이지: 메인 홈 왼쪽 위 프로필 아이콘을 누르면 들어와요.
 /// service를 안 넣으면 실제 서버를 써요. 테스트에서는 가짜 서비스를 넣어요.
 class MyPageScreen extends StatefulWidget {
-  const MyPageScreen({super.key, this.service});
+  const MyPageScreen({super.key, this.service, this.fromSettings = false});
 
   final MyPageService? service;
+
+  /// 설정의 프로필 카드로 들어왔으면 true.
+  /// 시안대로 설정 버튼을 숨기고, 뒤로가기는 설정으로 돌아가요.
+  final bool fromSettings;
 
   @override
   State<MyPageScreen> createState() => _MyPageScreenState();
@@ -115,12 +119,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
               MyPageTopBar(
                 title: '마이페이지',
                 onBack: _goBack,
-                trailing: MyPageCircleButton(
-                  tooltip: '설정',
-                  icon: Icons.settings_outlined,
-                  // TODO(mypage): 설정 화면이 생기면 연결
-                  onPressed: () => showAppNotice(context, '설정은 준비 중이에요.'),
-                ),
+                // 시안: 홈 → 설정 → 마이페이지라서 마이페이지에는 설정 버튼이 없어요.
+                // TODO(router): 홈 프로필 버튼이 설정으로 바뀌면 이 버튼 지우기 (메인 방 담당과 협의)
+                trailing: widget.fromSettings
+                    ? null
+                    : MyPageCircleButton(
+                        tooltip: '설정',
+                        icon: Icons.settings_outlined,
+                        onPressed: () => context.push(AppRoutes.settings),
+                      ),
               ),
               Expanded(child: _buildBody()),
             ],

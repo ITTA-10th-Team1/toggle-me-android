@@ -47,6 +47,7 @@ void main() {
     WidgetTester tester,
     MyPageService service, {
     FakeProfileEditService? profile,
+    String location = AppRoutes.mypage,
   }) async {
     final profileService = profile ?? FakeProfileEditService();
     tester.view.physicalSize = const Size(393, 852);
@@ -62,7 +63,14 @@ void main() {
         ),
         GoRoute(
           path: AppRoutes.mypage,
-          builder: (context, state) => MyPageScreen(service: service),
+          builder: (context, state) => MyPageScreen(
+            service: service,
+            fromSettings: state.uri.queryParameters['from'] == 'settings',
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.settings,
+          builder: (context, state) => const Scaffold(body: Text('SETTINGS')),
         ),
         GoRoute(
           path: AppRoutes.mypageHashtags,
@@ -94,7 +102,7 @@ void main() {
       ],
     );
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    router.push(AppRoutes.mypage);
+    router.push(location);
     await tester.pumpAndSettle();
   }
 
@@ -215,12 +223,23 @@ void main() {
       expect(find.text('LOGIN'), findsOneWidget);
     });
 
-    testWidgets('설정은 준비 중 안내를 띄운다', (tester) async {
+    testWidgets('홈에서 들어오면 설정 버튼으로 설정 화면에 간다', (tester) async {
       await openMyPage(tester, _FakeMyPageService(_data()));
 
       await tester.tap(find.byTooltip('설정'));
-      await tester.pump();
-      expect(find.text('설정은 준비 중이에요.'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('SETTINGS'), findsOneWidget);
+    });
+
+    testWidgets('설정에서 들어오면 설정 버튼이 없다', (tester) async {
+      await openMyPage(
+        tester,
+        _FakeMyPageService(_data()),
+        location: AppRoutes.mypageFromSettings,
+      );
+
+      expect(find.text('토글이'), findsOneWidget);
+      expect(find.byTooltip('설정'), findsNothing);
     });
   });
 

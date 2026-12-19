@@ -25,6 +25,10 @@ import '../../features/mypage/data/models/my_page_data.dart';
 import '../../features/mypage/presentation/hashtag_cloud_screen.dart';
 import '../../features/mypage/presentation/my_page_screen.dart';
 import '../../features/mypage/presentation/profile_edit_screen.dart';
+import '../../features/settings/data/policy_documents.dart';
+import '../../features/settings/presentation/password_change_screen.dart';
+import '../../features/settings/presentation/policy_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import 'app_routes.dart';
 
 final GoRouter appRouter = GoRouter(
@@ -200,7 +204,9 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: AppRoutes.mypage,
-      builder: (context, state) => const MyPageScreen(),
+      builder: (context, state) => MyPageScreen(
+        fromSettings: state.uri.queryParameters['from'] == 'settings',
+      ),
     ),
 
     GoRoute(
@@ -221,6 +227,26 @@ final GoRouter appRouter = GoRouter(
           initialNickname: extra is String ? extra : null,
         );
       },
+    ),
+
+    GoRoute(
+      path: AppRoutes.settings,
+      builder: (context, state) => const SettingsScreen(),
+    ),
+
+    GoRoute(
+      path: AppRoutes.settingsPassword,
+      builder: (context, state) => const PasswordChangeScreen(),
+    ),
+
+    GoRoute(
+      path: AppRoutes.settingsTerms,
+      builder: (context, state) => const PolicyScreen(document: termsOfService),
+    ),
+
+    GoRoute(
+      path: AppRoutes.settingsPrivacy,
+      builder: (context, state) => const PolicyScreen(document: privacyPolicy),
     ),
 
     GoRoute(
