@@ -1,8 +1,10 @@
-/// 이용약관·개인정보 처리방침 본문 (노션 '토글미 이용약관·개인정보 처리방침 초안' 기준)
+/// 이용약관·개인정보 처리방침 본문 (노션 공개 약관, 시행일 2026년 12월 19일 기준)
+/// - 이용약관: [termsOfServiceUrl]
+/// - 개인정보 처리방침: [privacyPolicyUrl]
 ///
 /// Google Play 정책: 앱 안 내용과 웹 공개 URL 내용이 같아야 해요.
-/// 문서를 고치면 웹페이지도 같이 고쳐야 해요.
-// TODO(policy): 확정 문서가 나오면 본문, 시행일, [ ] 안의 빈칸(URL, 보관 기간) 교체
+/// 문서를 고치면 노션 페이지도 같이 고쳐야 해요.
+// TODO(policy): 노션에도 아직 빈칸인 [계정 삭제 웹페이지 URL]이 정해지면 같이 교체
 library;
 
 /// 약관 문서 하나
@@ -39,8 +41,16 @@ class PolicyLine {
   final bool bold;
 }
 
-/// 시행일이 정해지면 바꿔요.
-const policyEffectiveDate = '[YYYY년 MM월 DD일]';
+/// 시행일
+const policyEffectiveDate = '2026년 12월 19일';
+
+/// 노션에 공개한 이용약관 주소
+const termsOfServiceUrl =
+    'https://petal-deer-0e2.notion.site/43a3019bdb4a81dd99c6f308743b1cbf';
+
+/// 노션에 공개한 개인정보 처리방침 주소
+const privacyPolicyUrl =
+    'https://petal-deer-0e2.notion.site/43a3019bdb4a8149a0c7e495bddbe895';
 
 const termsOfService = PolicyDocument(
   title: '이용약관',
@@ -66,7 +76,7 @@ const termsOfService = PolicyDocument(
       ),
     ]),
     PolicySection('제3조 (약관의 게시와 변경)', [
-      PolicyLine('1. 운영자는 이 약관을 앱 안의 [설정 > 이용약관]과 [약관 웹페이지 URL]에 게시합니다.'),
+      PolicyLine('1. 운영자는 이 약관을 앱 안의 [설정 > 이용약관]과 $termsOfServiceUrl에 게시합니다.'),
       PolicyLine('2. 운영자는 관련 법령을 위반하지 않는 범위에서 약관을 변경할 수 있습니다.'),
       PolicyLine(
         '3. 약관을 변경할 때는 시행일과 변경 이유를 시행일 7일 전부터 앱 안에 공지합니다. 이용자에게 불리한 변경은 시행일 30일 전부터 공지하고, 회원에게는 앱 알림 또는 이메일로 따로 알립니다.',
@@ -138,7 +148,7 @@ const termsOfService = PolicyDocument(
     ]),
     PolicySection('제11조 (신고와 이용 제한)', [
       PolicyLine(
-        '1. 이용자는 부적절한 AI 분석 결과나 서비스 이용 중 발견한 문제를 앱 안의 [신고하기] 기능 또는 molza@naver.com으로 신고할 수 있습니다.',
+        '1. 이용자는 부적절한 AI 분석 결과나 서비스 이용 중 발견한 문제를 앱 안의 [신고하기] 기능 또는 toggleme.app@gmail.com으로 신고할 수 있습니다.',
       ),
       PolicyLine(
         '2. 운영자는 신고를 받으면 3일 이내에 확인합니다. 아동 안전이나 성적 콘텐츠와 관련된 신고는 24시간 이내에 확인합니다.',
@@ -146,7 +156,7 @@ const termsOfService = PolicyDocument(
       PolicyLine(
         '3. 제10조 위반이 확인되면 해당 콘텐츠를 지우거나 숨길 수 있고, 위반 정도에 따라 경고, 일시 이용 정지, 영구 이용 정지를 할 수 있습니다. 아동 성착취 콘텐츠는 바로 삭제하고 관계 기관에 신고합니다.',
       ),
-      PolicyLine('4. 이용 제한에 이의가 있으면 molza@naver.com으로 이의를 신청할 수 있습니다.'),
+      PolicyLine('4. 이용 제한에 이의가 있으면 toggleme.app@gmail.com으로 이의를 신청할 수 있습니다.'),
     ]),
     PolicySection('제12조 (서비스의 변경과 중단)', [
       PolicyLine('1. 운영자는 서비스의 내용이나 기능을 바꿀 수 있으며, 중요한 변경은 미리 앱 안에 공지합니다.'),
@@ -167,7 +177,7 @@ const termsOfService = PolicyDocument(
     ]),
     PolicySection('제15조 (분쟁 해결과 관할)', [
       PolicyLine(
-        '1. 서비스 이용과 관련한 문의나 불만은 molza@naver.com으로 받으며, 운영자는 성실하게 답변합니다.',
+        '1. 서비스 이용과 관련한 문의나 불만은 toggleme.app@gmail.com으로 받으며, 운영자는 성실하게 답변합니다.',
       ),
       PolicyLine('2. 분쟁이 생기면 대한민국 법을 따르며, 소송은 민사소송법에 따른 관할 법원에 제기합니다.'),
     ]),
@@ -222,10 +232,8 @@ const privacyPolicy = PolicyDocument(
       PolicyLine(
         '4. 탈퇴한 회원을 대상으로 다른 이용자가 접수한 신고 내역은 분쟁 대응을 위해 1년 동안 보관한 뒤 파기합니다.',
       ),
-      PolicyLine(
-        '5. 삭제된 정보는 서버 백업에 최대 7일(디스크 백업 기준) 남았다가 지워집니다. [DB 백업 보관 기간 확인 후 기재]',
-      ),
-      PolicyLine('6. 웹서버 접속 로그는 [보관 기간 확인 후 기재] 동안 보관합니다.'),
+      PolicyLine('5. 삭제된 정보는 서버 백업(디스크·DB 백업)에 최대 7일 남았다가 지워집니다.'),
+      PolicyLine('6. 웹서버 접속 로그는 14일 동안 보관한 뒤 파기합니다.'),
     ]),
     PolicySection('3. 개인정보의 파기 절차와 방법', [
       PolicyLine('1. 보유 기간이 끝나거나 처리 목적이 달성되면 지체 없이 파기합니다.'),
@@ -284,22 +292,22 @@ const privacyPolicy = PolicyDocument(
         '1. 이용자는 언제든지 자신의 개인정보를 열람, 정정, 삭제, 처리 정지하도록 요구할 수 있고, 동의를 철회할 수 있습니다.',
       ),
       PolicyLine(
-        '2. 앱 안의 [설정]과 [마이페이지 > 프로필 편집]에서 직접 하거나 molza@naver.com으로 요청하면, 운영자는 지체 없이(최대 10일 이내) 조치합니다.',
+        '2. 앱 안의 [설정]과 [마이페이지 > 프로필 편집]에서 직접 하거나 toggleme.app@gmail.com으로 요청하면, 운영자는 지체 없이(최대 10일 이내) 조치합니다.',
       ),
       PolicyLine('3. 날씨 맞춤 배경을 끄면 날씨 조회를 하지 않습니다.'),
     ]),
     PolicySection('7. 계정과 데이터 삭제', [
       PolicyLine('1. 앱 안: [설정 > 회원 탈퇴] (회원·비회원 모두)'),
       PolicyLine(
-        '2. 앱 밖(앱을 지운 경우): [계정 삭제 웹페이지 URL]에서 계정과 데이터 삭제를 요청할 수 있습니다. 비회원은 웹에서 본인 확인이 되지 않으므로 앱 안에서 탈퇴해야 합니다.',
+        '2. 앱 밖(앱을 지운 경우): [계정 삭제 웹페이지 URL]에서 계정과 데이터를 삭제할 수 있습니다. 비회원은 웹에서 본인 확인이 되지 않으므로 앱 안에서 탈퇴해야 합니다.',
       ),
       PolicyLine(
         '3. 탈퇴하면 회원 정보, 소셜 로그인 연결, 로그인 세션, 방, 기록(사진 파일·메모·태그), AI 분석 결과, 본인이 한 신고 기록이 모두 삭제되며 되돌릴 수 없습니다. 2번 항목에 적은 정보는 해당 기간 동안 따로 보관한 뒤 파기합니다.',
       ),
     ]),
-    PolicySection('8. 만 18세 미만 아동의 개인정보', [
+    PolicySection('8. 만 18세 미만 이용자의 개인정보', [
       PolicyLine(
-        '토글미는 만 18세 이상만 가입할 수 있으며, 만 18세 미만 아동의 개인정보를 수집하지 않습니다. 만 18세 미만의 정보가 수집된 사실을 알게 되면 바로 삭제합니다.',
+        '토글미는 만 18세 이상만 가입하고 이용할 수 있으며, 만 18세 미만의 개인정보를 수집하지 않습니다. 만 18세 미만의 정보가 수집된 사실을 알게 되면 바로 삭제합니다.',
       ),
     ]),
     PolicySection('9. 개인정보의 안전성 확보 조치', [
@@ -316,7 +324,7 @@ const privacyPolicy = PolicyDocument(
     ]),
     PolicySection('11. 개인정보 보호책임자', [
       PolicyLine('· 성명: 조채은'),
-      PolicyLine('· 이메일: molza@naver.com'),
+      PolicyLine('· 이메일: toggleme.app@gmail.com'),
       PolicyLine('개인정보와 관련된 문의, 불만, 피해 구제는 위 연락처로 보내주세요.'),
     ]),
     PolicySection('12. 권익침해 구제 방법', [
@@ -328,7 +336,7 @@ const privacyPolicy = PolicyDocument(
     ]),
     PolicySection('13. 처리방침의 변경', [
       PolicyLine(
-        '이 처리방침이 바뀌면 시행 7일 전부터 앱 안과 [처리방침 웹페이지 URL]에 공지합니다. 이용자 권리에 중요한 변경은 30일 전부터 공지합니다.',
+        '이 처리방침이 바뀌면 시행 7일 전부터 앱 안과 $privacyPolicyUrl에 공지합니다. 이용자 권리에 중요한 변경은 30일 전부터 공지합니다.',
       ),
       PolicyLine('· 공고일: $policyEffectiveDate'),
       PolicyLine('· 시행일: $policyEffectiveDate'),
