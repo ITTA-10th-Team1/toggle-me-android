@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
+import 'package:toggle_me/features/auth/data/consent_store.dart';
 import 'package:toggle_me/features/auth/data/models/auth_error_code.dart';
 import 'package:toggle_me/features/auth/data/models/login_response.dart';
 import 'package:toggle_me/features/auth/data/models/signup_request.dart';
@@ -191,11 +193,14 @@ void main() {
       expect(find.text('abcdefghij'), findsOneWidget);
     });
 
-    testWidgets('←를 누르면 로그인 화면으로 간다', (tester) async {
+    testWidgets('←를 누르면 로그인 화면으로 가고, 이번 가입 동의도 끝난다', (tester) async {
+      SignupConsent.agree();
       await _pumpSignup(tester, _RecordingService());
       await tester.tap(find.byTooltip('뒤로가기'));
       await tester.pumpAndSettle();
       expect(find.text('login-target'), findsOneWidget);
+      // 다시 가입하려면 약관 화면부터 해요. (PR #18 리뷰)
+      expect(SignupConsent.isAgreed, isFalse);
     });
 
     testWidgets('닉네임이 비어 있으면 나머지를 다 채워도 가입할 수 없다', (tester) async {
@@ -389,6 +394,8 @@ void main() {
     });
 
     testWidgets('모두 마치면 [가입 완료하기] → 가입 요청 → 날씨 지역(가입 마지막 단계)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      SignupConsent.agree();
       final service = _RecordingService();
       await _pumpSignup(tester, service);
       await _enterNickname(tester);
@@ -422,6 +429,9 @@ void main() {
       expect(request.emailVerificationToken, 'fake-verification-token');
       // 가입하면 바로 로그인 상태 → 다시 로그인하지 않고 가입 마지막 단계(날씨 지역)로 가요.
       expect(find.text('weather-region-target'), findsOneWidget);
+      // 가입한 계정은 동의한 계정: 회원 설정용 표시를 남기고, 가입 중 동의는 끝내요.
+      expect(await const ConsentStore().isAgreed(), isTrue);
+      expect(SignupConsent.isAgreed, isFalse);
     });
   });
 

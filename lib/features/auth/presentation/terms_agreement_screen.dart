@@ -83,7 +83,13 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
 
   Future<void> _start() async {
     if (!_allAgreed || _leaving) return;
-    // 동의 표시를 남겨야 회원가입·회원 설정 경로에 들어갈 수 있어요.
+    // 자체 가입: 이번 가입 흐름에만 동의를 남겨요. (기기 표시는 가입을 마칠 때 남겨요)
+    if (widget.purpose == TermsPurpose.localSignup) {
+      SignupConsent.agree();
+      context.go(AppRoutes.signup);
+      return;
+    }
+    // 로그인 후 동의: 동의 표시를 남겨야 회원 설정 경로에 들어갈 수 있어요.
     try {
       await widget.consentStore.markAgreed();
     } catch (_) {
@@ -93,17 +99,15 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
       return;
     }
     if (!mounted) return;
-    context.go(switch (widget.purpose) {
-      TermsPurpose.localSignup => AppRoutes.signup,
-      // 가입 마지막 단계(날씨 지역)를 거쳐 회원 설정으로 가요.
-      TermsPurpose.afterLogin => AppRoutes.weatherRegion,
-    });
+    // 가입 마지막 단계(날씨 지역)를 거쳐 회원 설정으로 가요.
+    context.go(AppRoutes.weatherRegion);
   }
 
   /// 뒤로가기: 로그인 화면으로.
   /// 로그인 후 동의는 이미 로그인된 상태라, 동의하지 않고 나가면 로그아웃도 해요.
   Future<void> _goBack() async {
     if (_leaving) return;
+    SignupConsent.clear(); // 가입을 그만둬요
     if (widget.purpose == TermsPurpose.afterLogin) {
       setState(() => _leaving = true);
       try {

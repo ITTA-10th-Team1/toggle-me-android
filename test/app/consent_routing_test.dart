@@ -14,6 +14,7 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
+    SignupConsent.clear();
     appRouter.go(AppRoutes.onboarding);
   });
 
@@ -64,8 +65,8 @@ void main() {
       );
     });
 
-    testWidgets('동의했으면 /signup에 그대로 들어간다', (tester) async {
-      await store.markAgreed();
+    testWidgets('이번 가입 흐름에서 동의했으면 /signup에 그대로 들어간다', (tester) async {
+      SignupConsent.agree();
       await openApp(tester);
 
       appRouter.go(AppRoutes.signup);
@@ -76,6 +77,52 @@ void main() {
         AppRoutes.signup,
       );
     });
+
+    testWidgets('기기에 예전 동의 표시가 남아 있어도 /signup으로 바로 들어오면 약관 화면으로 간다', (
+      tester,
+    ) async {
+      await store.markAgreed(); // 예전 로그인·가입에서 남은 표시
+      await openApp(tester);
+
+      appRouter.go(AppRoutes.signup);
+      await tester.pumpAndSettle();
+
+      expect(
+        appRouter.routeInformationProvider.value.uri.path,
+        AppRoutes.termsAgreement,
+      );
+    });
+
+    testWidgets(
+      '동의 → 가입 화면에서 ←로 그만둔 뒤 /signup으로 다시 들어오면 약관 화면으로 간다 (PR #18 리뷰)',
+      (tester) async {
+        await openApp(tester);
+        appRouter.go(AppRoutes.termsAgreement);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('전체 동의하기'));
+        await tester.pump();
+        await tester.tap(find.text('동의하고 시작하기'));
+        await tester.pumpAndSettle();
+        expect(
+          appRouter.routeInformationProvider.value.uri.path,
+          AppRoutes.signup,
+        );
+
+        await tester.tap(find.byTooltip('뒤로가기'));
+        await tester.pumpAndSettle();
+        expect(
+          appRouter.routeInformationProvider.value.uri.path,
+          AppRoutes.login,
+        );
+
+        appRouter.go(AppRoutes.signup);
+        await tester.pumpAndSettle();
+        expect(
+          appRouter.routeInformationProvider.value.uri.path,
+          AppRoutes.termsAgreement,
+        );
+      },
+    );
   });
 
   group('경로 연결', () {

@@ -16,6 +16,7 @@ void main() {
   setUp(() {
     logoutCount = 0;
     SharedPreferences.setMockInitialValues({});
+    SignupConsent.clear();
   });
 
   /// 로그인 화면 → 약관 동의로 들어온 상태의 작은 앱
@@ -106,14 +107,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('SIGNUP'), findsOneWidget);
-    // 회원가입 경로는 이 표시가 있어야 들어갈 수 있어요.
-    expect(await consent.isAgreed(), isTrue);
+    // 자체 가입 동의는 이번 가입 흐름에만 남고, 기기에는 저장하지 않아요. (PR #18 리뷰)
+    expect(SignupConsent.isAgreed, isTrue);
+    expect(await consent.isAgreed(), isFalse);
   });
 
   testWidgets('동의 표시를 저장하지 못하면 안내하고 화면에 남는다', (tester) async {
     await openTerms(
       tester,
-      TermsPurpose.localSignup,
+      TermsPurpose.afterLogin,
       consentStore: const _FailingConsentStore(),
     );
 
@@ -122,11 +124,12 @@ void main() {
     await tester.tap(find.text('동의하고 시작하기'));
     await tester.pumpAndSettle();
 
-    expect(find.text('SIGNUP'), findsNothing);
+    expect(find.text('WEATHER_REGION'), findsNothing);
     expect(find.text('동의 내용을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
   });
 
   testWidgets('자체 가입: 뒤로가기는 로그아웃 없이 로그인 화면으로 간다', (tester) async {
+    SignupConsent.agree(); // 가입 화면에서 약관으로 돌아온 경우
     await openTerms(tester, TermsPurpose.localSignup);
 
     await tester.tap(find.byTooltip('뒤로가기'));
@@ -134,6 +137,7 @@ void main() {
 
     expect(find.text('LOGIN'), findsOneWidget);
     expect(logoutCount, 0);
+    expect(SignupConsent.isAgreed, isFalse); // 가입을 그만뒀어요
   });
 
   group('로그인 후 동의 (카카오·구글 첫 로그인)', () {

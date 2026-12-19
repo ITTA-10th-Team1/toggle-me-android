@@ -102,9 +102,10 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: AppRoutes.signup,
-      // 자체 가입도 약관 동의가 먼저예요. /signup으로 바로 들어오면 약관 화면으로 보내요.
+      // 자체 가입도 약관 동의가 먼저예요. 이번 가입 흐름에서 동의하지 않았으면
+      // (/signup으로 바로 들어오거나, 예전에 동의만 하고 그만뒀으면) 약관 화면으로 보내요.
       redirect: (context, state) =>
-          const ConsentStore().redirectUnlessAgreed(AppRoutes.termsAgreement),
+          SignupConsent.redirectUnlessAgreed(AppRoutes.termsAgreement),
       builder: (context, state) => const SignupScreen(),
     ),
 
