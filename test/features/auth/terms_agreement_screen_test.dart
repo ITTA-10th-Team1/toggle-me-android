@@ -207,7 +207,14 @@ void main() {
       expect(find.text('제1조 (목적)'), findsOneWidget);
     });
 
-    test('만 14세 항목만 상세가 없다', () {
+    testWidgets('나이 항목은 만 18세 이상을 묻는다', (tester) async {
+      await openTerms(tester, TermsPurpose.localSignup);
+
+      expect(find.textContaining('만 18세 이상입니다'), findsOneWidget);
+      expect(find.textContaining('만 14세'), findsNothing);
+    });
+
+    test('만 18세 항목만 상세가 없다', () {
       expect(ConsentItem.age.detail, isNull);
       for (final consent in ConsentItem.values.skip(1)) {
         expect(consent.detail, isNotNull);
