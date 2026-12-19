@@ -87,6 +87,27 @@ class AuthApiClient {
     }
   }
 
+  /// 로그인 토큰을 붙여 DELETE 요청을 보내요. (응답 본문 없음, 204)
+  /// 기기에 저장한 토큰이 아니라 [accessToken]을 그대로 써요.
+  /// 예: 웹 회원 탈퇴. 실패하면 [AuthException]을 던져요.
+  Future<void> deleteWithToken(
+    String path,
+    Map<String, dynamic> body, {
+    required String accessToken,
+  }) async {
+    _ensureBaseUrl();
+
+    try {
+      await _dio.delete<void>(
+        path,
+        data: body,
+        options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+      );
+    } on DioException catch (e) {
+      throw authExceptionFromDio(e);
+    }
+  }
+
   void _ensureBaseUrl() {
     if (_dio.options.baseUrl.isEmpty) {
       throw const AuthException(

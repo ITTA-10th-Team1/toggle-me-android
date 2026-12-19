@@ -16,4 +16,6 @@ flutter pub get
 flutter build web --release \
   --dart-define="API_BASE_URL=$API_BASE_URL" \
   --dart-define="KAKAO_JAVASCRIPT_APP_KEY=${KAKAO_JAVASCRIPT_APP_KEY:-}" \
+  --dart-define="GOOGLE_SERVER_CLIENT_ID=${GOOGLE_SERVER_CLIENT_ID:-}" \
+  --dart-define="KAKAO_REST_API_KEY=${KAKAO_REST_API_KEY:-}" \
   --dart-define="SHARE_LINK_URL=${SHARE_LINK_URL:-}"

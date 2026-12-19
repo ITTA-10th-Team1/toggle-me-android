@@ -30,4 +30,7 @@ class AppRoutes {
   static const settingsTerms = '/settings/terms';
   static const settingsPrivacy = '/settings/privacy';
   static const notifications = '/notifications';
+
+  /// 웹 회원 탈퇴 (앱 없이 탈퇴, 스토어 정책). 주소: www.toggleme.site/#/delete-account
+  static const accountDelete = '/delete-account';
 }
