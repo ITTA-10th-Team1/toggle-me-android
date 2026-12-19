@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:toggle_me/features/mypage/data/models/my_profile.dart';
 import 'package:toggle_me/features/mypage/data/profile_edit_service.dart';
 
 /// 서버 대신 쓰는 가짜 프로필 편집 서비스. 불린 기능을 기록해요.
 class FakeProfileEditService implements ProfileEditService {
-  FakeProfileEditService({this.nickname = '토글이'});
+  FakeProfileEditService({this.nickname = '토글이', this.photoUrl});
 
   String nickname;
+
+  /// 서버에 저장된 사진 주소 (null이면 기본 이미지)
+  String? photoUrl;
+
   Object? loadError;
   Object? nicknameError;
   Object? photoError;
@@ -16,13 +21,14 @@ class FakeProfileEditService implements ProfileEditService {
   Completer<void>? gate;
 
   final savedNicknames = <String>[];
-  final savedPhotos = <Uint8List?>[];
+  final savedPhotos = <Uint8List>[];
+  int deleteCount = 0;
 
   @override
-  Future<String> loadNickname() async {
+  Future<MyProfile> loadProfile() async {
     final error = loadError;
     if (error != null) throw error;
-    return nickname;
+    return MyProfile(nickname: nickname, profileImageUrl: photoUrl);
   }
 
   @override
@@ -35,9 +41,18 @@ class FakeProfileEditService implements ProfileEditService {
   }
 
   @override
-  Future<void> savePhoto(Uint8List? photo) async {
+  Future<String?> savePhoto(Uint8List photo) async {
     savedPhotos.add(photo);
     final error = photoError;
     if (error != null) throw error;
+    return photoUrl = 'https://example.test/profile/${savedPhotos.length}.jpg';
+  }
+
+  @override
+  Future<void> deletePhoto() async {
+    deleteCount++;
+    final error = photoError;
+    if (error != null) throw error;
+    photoUrl = null;
   }
 }

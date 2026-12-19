@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
 import '../../auth/data/models/login_method.dart';
 import '../../mypage/presentation/widgets/my_page_message.dart';
+import '../../mypage/presentation/widgets/profile_photo.dart';
 import '../../room/data/weather_region_store.dart';
 import '../data/models/settings_account.dart';
 import '../data/settings_service.dart';
@@ -368,11 +369,14 @@ class _ProfileCard extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             child: Row(
               children: [
-                // TODO(api): 프로필 사진은 서버가 주면 표시. 지금은 기본 이미지
-                const CircleAvatar(
-                  radius: 30,
-                  backgroundColor: SettingsStyle.placeholder,
-                  child: Icon(Icons.person, size: 36, color: AppColors.white),
+                // 사진이 없으면 기본 이미지
+                ProfilePhoto(
+                  size: 60,
+                  imageUrl: account.profileImageUrl,
+                  placeholder: const ColoredBox(
+                    color: SettingsStyle.placeholder,
+                    child: Icon(Icons.person, size: 36, color: AppColors.white),
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

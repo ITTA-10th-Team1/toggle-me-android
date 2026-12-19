@@ -30,9 +30,13 @@ class MyPageData {
     required this.tags,
     required this.categories,
     required this.totalRecords,
+    this.profileImageUrl,
   });
 
   final String nickname;
+
+  /// 프로필 사진 주소. 사진이 없으면(기본 이미지) null이에요.
+  final String? profileImageUrl;
 
   /// 많이 쓴 순서로 정렬된 해시태그
   final List<TagCount> tags;
@@ -63,6 +67,7 @@ class MyPageData {
   ///   ({furnitureTypeId, tags, ...})
   factory MyPageData.fromRecords({
     required String nickname,
+    String? profileImageUrl,
     required List<Map<String, dynamic>> furnitureTypes,
     required List<Map<String, dynamic>> items,
   }) {
@@ -118,6 +123,7 @@ class MyPageData {
 
     return MyPageData(
       nickname: nickname,
+      profileImageUrl: profileImageUrl,
       tags: tags,
       categories: categories,
       totalRecords: items.length,
