@@ -481,11 +481,8 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
                 final furniture = data.furniture.firstWhere(
                   (e) => e.code == code && !e.hidden,
                 );
-                if (furniture.isLocalBox) {
-                  showAppNotice(context, '상자 기록 기능은 준비 중이에요.');
-                  return;
-                }
-                _openCollection(furniture.typeId);
+
+                _openCollection(furniture.feedTypeId);
               },
               onLogout: logout,
               onProfile: () => open(AppRoutes.mypage),

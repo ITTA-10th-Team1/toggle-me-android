@@ -1,17 +1,15 @@
-import '../../model/item_model.dart';
-import '../../../../core/network/request_error_message.dart';
-
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../data/item_repository.dart';
-import '../../data/item_recommendation_storage.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/member_api.dart';
-import '../../../auth/data/token_storage.dart';
+import '../../../../core/network/request_error_message.dart';
 import '../../../room/data/room_repository.dart';
+import '../../data/item_recommendation_storage.dart';
+import '../../data/item_repository.dart';
+import '../../model/item_model.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(
@@ -30,6 +28,7 @@ final itemRepositoryProvider = Provider<ItemRepository>((ref) {
 
 /// Recording is allowed only for a real, visible furniture entry in my room.
 /// In particular, do not invent a desk ID before the server registers it.
+/// 기록 화면에서 사용할 방 Repository
 final recordingRoomRepositoryProvider = Provider<RoomRepository>(
   (ref) => RoomRepository(memberApi),
 );
@@ -37,22 +36,27 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
   (ref) async {
     final repo = ref.watch(recordingRoomRepositoryProvider);
     final session = await repo.api.captureSession(isActive: () => ref.mounted);
+
     final rooms = await repo.list('/api/v1/rooms', session: session);
-    if (rooms.isEmpty) return {};
+    if (rooms.isEmpty) return {'box': 4};
+
     final furniture = await repo.furnitureForRoom(
       (rooms.first['id'] as num).toInt(),
       session: session,
     );
-    return {
+
+    final availableFurniture = {
       for (final item in furniture)
-        if (!item.hidden) item.code: item.typeId,
+        if (!item.hidden && !item.isLocalBox) item.code: item.typeId,
     };
+
+    // 상자는 방에 배치하지 않아도 기록할 수 있음.
+    // 서버 가구 목록에 없더라도 기록 목록에는 포함한다.
+    availableFurniture['box'] = 4;
+
+    return availableFurniture;
   },
 );
-
-final tokenStorageProvider = Provider<TokenStorage>((ref) {
-  return TokenStorage();
-});
 
 final itemRecommendationStorageProvider = Provider<ItemRecommendationStorage>(
   (ref) => ItemRecommendationStorage(),
@@ -335,6 +339,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     required int furnitureTypeId,
     required String memo,
     required String visibility,
+    String? linkUrl,
   }) async {
     if (state.isSubmitting || state.isGeneratingTags) {
       return false;
@@ -342,6 +347,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
 
     final imageKey = state.imageKey;
 
+    // 모든 가구에서 사진 필수
     if (imageKey == null || state.isUploading) {
       state = state.copyWith(errorMessage: '사진 업로드가 완료되지 않았습니다.');
       return false;
@@ -350,9 +356,9 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     state = state.copyWith(isSubmitting: true, clearError: true);
 
     try {
-      // 1. 아이템 등록 후 생성된 ID 받기
       final itemId = await _repository.registerItem(
         imageKey: imageKey,
+        linkUrl: linkUrl?.trim().isEmpty == true ? null : linkUrl?.trim(),
         furnitureTypeId: furnitureTypeId,
         memo: memo,
         visibility: visibility,
@@ -360,15 +366,15 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
       );
 
       savedItemId = itemId;
-      // 2. 거울인 경우 AI 검색어를 아이템 ID와 연결해 저장
+
+      // 거울인 경우 AI 검색어 저장
       if (ref.mounted && state.recommendedSearchQueries.isNotEmpty) {
         try {
           await ref
               .read(itemRecommendationStorageProvider)
               .saveSearchQueries(itemId, state.recommendedSearchQueries);
         } catch (_) {
-          // The server already saved the item. A browser storage failure must
-          // not report failure and encourage a duplicate POST on retry.
+          // 기록 성공 여부에는 영향을 주지 않음
         }
       }
 
@@ -388,5 +394,25 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
 
   void clearError() {
     state = state.copyWith(clearError: true);
+  }
+
+  /// 직접 입력한 태그 추가
+  void addCustomTag(String value) {
+    if (state.isSubmitting) return;
+
+    final tag = value.trim().replaceAll(RegExp(r'^#+'), '').trim();
+    if (tag.isEmpty) return;
+
+    final formattedTag = '#$tag';
+
+    if (state.recommendedTags.contains(formattedTag) ||
+        state.selectedTags.length >= 3) {
+      return;
+    }
+
+    state = state.copyWith(
+      recommendedTags: [...state.recommendedTags, formattedTag],
+      selectedTags: {...state.selectedTags, formattedTag},
+    );
   }
 }

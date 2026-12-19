@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ItemRecommendationStorage {
   static const _storageKey = 'item_search_queries';
 
+  /// 거울 AI 추천 검색어 저장
   Future<void> saveSearchQueries(int itemId, List<String> searchQueries) async {
     final prefs = await SharedPreferences.getInstance();
     final storedData = prefs.getString(_storageKey);
@@ -18,6 +19,7 @@ class ItemRecommendationStorage {
     await prefs.setString(_storageKey, jsonEncode(data));
   }
 
+  /// 거울 AI 추천 검색어 조회
   Future<List<String>> getSearchQueries(int itemId) async {
     final prefs = await SharedPreferences.getInstance();
     final storedData = prefs.getString(_storageKey);
@@ -33,6 +35,7 @@ class ItemRecommendationStorage {
     return queries.map((query) => query.toString()).toList();
   }
 
+  /// 거울 AI 추천 검색어 삭제
   Future<void> deleteSearchQueries(int itemId) async {
     final prefs = await SharedPreferences.getInstance();
     final storedData = prefs.getString(_storageKey);

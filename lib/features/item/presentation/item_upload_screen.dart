@@ -29,6 +29,7 @@ class ItemUploadScreen extends ConsumerStatefulWidget {
 class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   late final _imagePicker = widget.picker ?? ItemImagePicker();
   final TextEditingController _memoController = TextEditingController();
+  final TextEditingController _linkController = TextEditingController();
 
   final _photo = GlobalKey(),
       _row = GlobalKey(),
@@ -38,6 +39,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   final _horizontal = ScrollController();
   int _step = 2;
   int? _recommended;
+
   bool get guided => widget.tutorial != null;
 
   void _advance(int next) {
@@ -174,6 +176,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   void dispose() {
     _horizontal.dispose();
     _memoController.dispose();
+    _linkController.dispose();
     super.dispose();
   }
 
@@ -212,25 +215,26 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     if (ref.read(itemUploadProvider).isSubmitting) return;
+
+    // 미리 선택한 카테고리가 있다면 해당 ID 사용
     final furnitureTypeId = _selectedFurnitureTypeId;
-    if (!guided && furnitureTypeId == null) {
-      _showMessage('카테고리를 먼저 선택해주세요.');
-      return;
-    }
+
     try {
       final image = source == ImageSource.gallery
           ? await _imagePicker.pickFromGallery()
           : await _imagePicker.pickFromCamera();
+
       if (!mounted || image == null) return;
-      Map<String, int>? available;
-      if (guided) {
-        available = await ref.read(recordingFurnitureProvider.future);
-        if (!mounted) return;
-        if (!_categories.any((c) => available!.containsKey(c.code))) {
-          _showMessage('먼저 방 편집에서 가구를 꺼내 주세요.');
-          return;
-        }
+
+      // 일반 기록과 튜토리얼 모두 가구 목록 조회
+      final available = await ref.read(recordingFurnitureProvider.future);
+      if (!mounted) return;
+
+      if (!_categories.any((c) => available.containsKey(c.code))) {
+        _showMessage('먼저 방 편집에서 가구를 꺼내 주세요.');
+        return;
       }
+
       await ref
           .read(itemUploadProvider.notifier)
           .setImage(
@@ -240,30 +244,43 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                 _selectedCategory != null &&
                 _categories[_selectedCategory!].code == 'box',
           );
+
       if (!mounted) return;
+
       final state = ref.read(itemUploadProvider);
-      if (state.errorMessage != null) _showMessage(state.errorMessage!);
+      if (state.errorMessage != null) {
+        _showMessage(state.errorMessage!);
+      }
+
+      final notifier = ref.read(itemUploadProvider.notifier);
+
+      // 이미지 업로드에 실패했다면 이후 추천 처리 중단
+      if (state.imageKey == null) {
+        if (guided) notifier.removeImage();
+        return;
+      }
+
       if (guided) {
-        final notifier = ref.read(itemUploadProvider.notifier);
-        if (state.imageKey == null) {
-          notifier.removeImage();
-          return;
-        }
+        // 기존 튜토리얼 추천 로직 유지
         final id = notifier.firstAvailable(
-          available!.entries
+          available.entries
               .where((e) => _categories.any((c) => c.code == e.key))
               .map((e) => e.value),
         );
+
         if (id != null) {
-          final index = _categories.indexWhere((c) => available![c.code] == id);
+          final index = _categories.indexWhere((c) => available[c.code] == id);
+
           if (index >= 0) {
             _recommended = _selectedCategory = index;
+
             unawaited(
               notifier.selectFurniture(
                 id,
                 skipAnalysis: _categories[index].code == 'box',
               ),
             );
+
             if (_horizontal.hasClients) {
               _horizontal.jumpTo(
                 (index * 98.0).clamp(0.0, _horizontal.position.maxScrollExtent),
@@ -271,11 +288,40 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
             }
           }
         }
+
         _advance(3);
+      } else if (furnitureTypeId == null) {
+        // 일반 기록: 카테고리를 미리 선택하지 않았다면 AI 추천 결과 사용
+        final id = notifier.firstAvailable(available.values);
+
+        if (id != null) {
+          final index = _categories.indexWhere((c) => available[c.code] == id);
+
+          if (index >= 0) {
+            setState(() {
+              _selectedCategory = index;
+            });
+
+            await notifier.selectFurniture(
+              id,
+              skipAnalysis: _categories[index].code == 'box',
+            );
+
+            if (!mounted) return;
+
+            if (_horizontal.hasClients) {
+              _horizontal.jumpTo(
+                (index * 98.0).clamp(0.0, _horizontal.position.maxScrollExtent),
+              );
+            }
+          }
+        } else {
+          _showMessage('추천할 수 있는 가구가 없어요. 카테고리를 직접 선택해 주세요.');
+        }
       }
     } catch (error) {
       if (mounted) {
-        if (guided) ref.invalidate(recordingFurnitureProvider);
+        ref.invalidate(recordingFurnitureProvider);
         _showMessage(requestErrorMessage(error));
       }
     }
@@ -299,7 +345,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
     final hasContent =
         uploadState.selectedImage != null ||
-        _memoController.text.trim().isNotEmpty;
+        _memoController.text.trim().isNotEmpty ||
+        _linkController.text.trim().isNotEmpty;
 
     if (!hasContent) {
       ref.read(itemUploadProvider.notifier).removeImage();
@@ -326,13 +373,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     if (uploadState.isSubmitting || (guided && _step != 7)) return;
     final furnitureTypeId = _selectedFurnitureTypeId;
 
-    if (_selectedCategory == null) {
-      _showMessage('가구를 먼저 선택해 주세요.');
-      return;
-    }
-
     if (furnitureTypeId == null) {
-      _showMessage('아직 등록할 수 없는 가구입니다.');
+      _showMessage('카테고리를 선택해 주세요.');
       return;
     }
 
@@ -343,11 +385,6 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
     if (uploadState.isUploading) {
       _showMessage('사진 업로드가 진행 중입니다.');
-      return;
-    }
-
-    if (uploadState.isGeneratingTags) {
-      _showMessage('AI 분석이 완료된 후 기록할 수 있습니다.');
       return;
     }
 
@@ -363,6 +400,11 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
             furnitureTypeId: furnitureTypeId,
             memo: _memoController.text.trim(),
             visibility: 'PUBLIC',
+            linkUrl:
+                _selectedCategory != null &&
+                    _categories[_selectedCategory!].code == 'tv'
+                ? _linkController.text.trim()
+                : null,
           );
 
       if (!mounted) return;
@@ -382,6 +424,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       } else {
         _showMessage('사진이 기록되었습니다.');
       }
+
       popOrGoRoom(context, furnitureTypeId);
     } catch (e) {
       debugPrint('아이템 기록 실패 원인: $e');
@@ -460,6 +503,11 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                         _buildCategorySection(uploadState),
                         const SizedBox(height: 24),
                         _buildImageArea(uploadState),
+                        if (_selectedCategory != null &&
+                            _categories[_selectedCategory!].code == 'tv') ...[
+                          const SizedBox(height: 20),
+                          _buildLinkArea(uploadState),
+                        ],
                         const SizedBox(height: 20),
                         _buildMemoSection(uploadState),
                         const SizedBox(height: 18),
@@ -587,6 +635,54 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     );
   }
 
+  Widget _buildLinkArea(ItemUploadState state) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('링크'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _linkController,
+          enabled: !state.isSubmitting,
+          keyboardType: TextInputType.url,
+          maxLength: 500,
+          style: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+            color: AppColors.textPrimary,
+          ),
+          decoration: InputDecoration(
+            hintText: '유튜브 링크를 붙여넣어 주세요',
+            hintStyle: const TextStyle(
+              fontFamily: 'Pretendard',
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+            filled: true,
+            fillColor: AppColors.white,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.darkIvory),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.darkIvory),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.roomAccent),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildEmptyImage() {
     return const Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -683,6 +779,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   Widget _buildCategorySection(ItemUploadState state) {
     final catalog = ref.watch(recordingFurnitureProvider);
+
     return Column(
       key: _row,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,6 +805,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                           _showMessage('가구 정보를 불러오고 있어요. 잠시 후 다시 선택해 주세요.');
                           return;
                         }
+
                         if (category.code == null ||
                             catalog.asData?.value[category.code] == null) {
                           _showMessage(
@@ -717,9 +815,14 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                           );
                           return;
                         }
+
                         if (guided) {
-                          if (_step != 3 || index == _selectedCategory) return;
+                          if (_step != 3 || index == _selectedCategory) {
+                            return;
+                          }
+
                           _selectedCategory = index;
+
                           unawaited(
                             ref
                                 .read(itemUploadProvider.notifier)
@@ -728,17 +831,30 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                                   skipAnalysis: category.code == 'box',
                                 ),
                           );
+
                           setState(() {});
-                          return;
-                        }
-                        if (state.selectedImage != null) {
-                          _showMessage('가구를 변경하려면 선택한 사진을 먼저 삭제해 주세요.');
                           return;
                         }
 
                         setState(() {
                           _selectedCategory = index;
+
+                          if (category.code != 'tv') {
+                            _linkController.clear();
+                          }
                         });
+
+                        final furnitureTypeId =
+                            catalog.asData!.value[category.code]!;
+
+                        unawaited(
+                          ref
+                              .read(itemUploadProvider.notifier)
+                              .selectFurniture(
+                                furnitureTypeId,
+                                skipAnalysis: category.code == 'box',
+                              ),
+                        );
                       },
                 child: Container(
                   width: 90,

@@ -11,6 +11,7 @@ import '../../guide/presentation/tutorial_coach.dart';
 import '../../guide/presentation/tutorial_run.dart';
 import '../data/item_detail_model.dart';
 import 'providers/item_detail_provider.dart';
+import '../../item/presentation/item_report_bottom_sheet.dart';
 
 class ItemDetailScreen extends ConsumerStatefulWidget {
   const ItemDetailScreen({super.key, required this.itemId, this.tutorial});
@@ -83,6 +84,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   }
 
   bool _isRecommendationExpanded = false;
+  bool _isEditingMemo = false;
+
   final TextEditingController _memoController = TextEditingController();
   String? _lastLoadedMemo;
   bool _allowPop = false;
@@ -306,7 +309,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               child: AspectRatio(
                 aspectRatio: 3 / 4,
                 child: widget.tutorial!.photo == null
-                    ? _buildItemImage(item.imageUrl)
+                    ? _buildItemImage(item.imageUrl, null)
                     : Image.memory(
                         widget.tutorial!.photo!,
                         fit: BoxFit.cover,
@@ -376,11 +379,15 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildItemImage(item.imageUrl),
-          if (item.furnitureTypeId == 1 || item.furnitureTypeId == 2) ...[
-            const SizedBox(height: 12),
-            _buildRecommendationSection(item.furnitureTypeId, item.id, state),
+          _buildItemImage(item.imageUrl, item.linkUrl),
+          const SizedBox(height: 18),
+
+          if (item.linkUrl != null && item.linkUrl!.trim().isNotEmpty) ...[
+            _buildLinkSection(item.linkTitle, item.linkUrl!),
+            const SizedBox(height: 18),
           ],
+
+          _buildRecommendationSection(item.furnitureTypeId, item.id, state),
           const SizedBox(height: 18),
           _buildMemoSection(item.memo),
           const SizedBox(height: 18),
@@ -391,34 +398,65 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     );
   }
 
-  Widget _buildItemImage(String imageUrl) {
-    return ClipRRect(
+  Widget _buildItemImage(String imageUrl, String? linkUrl) {
+    final image = ClipRRect(
       borderRadius: BorderRadius.circular(15),
-      child: imageUrl.isEmpty
-          ? AspectRatio(
-              aspectRatio: 326.6279296875 / 435.50390625,
-              child: _imagePlaceholder(),
-            )
-          : Image.network(
-              imageUrl,
-              webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-              width: double.infinity,
-              fit: BoxFit.fitWidth,
-              errorBuilder: (_, _, _) => _imagePlaceholder(),
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return AspectRatio(
-                  aspectRatio: 326.6279296875 / 435.50390625,
-                  child: _imagePlaceholder(
+      child: AspectRatio(
+        aspectRatio: 326.6279296875 / 435.50390625,
+        child: imageUrl.isEmpty
+            ? _imagePlaceholder()
+            : Image.network(
+                imageUrl,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _imagePlaceholder(),
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return _imagePlaceholder(
                     child: const Center(
                       child: CircularProgressIndicator(
                         color: AppColors.primary,
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
+    );
+
+    if (linkUrl == null || linkUrl.trim().isEmpty) {
+      return image;
+    }
+
+    return InkWell(
+      onTap: () async {
+        var uri = Uri.tryParse(linkUrl.trim());
+
+        if (uri == null) return;
+
+        if (!uri.hasScheme) {
+          uri = Uri.tryParse('https://${linkUrl.trim()}');
+        }
+
+        if (uri == null) return;
+
+        try {
+          final launched = await launchUrl(
+            uri,
+            mode: LaunchMode.externalApplication,
+          );
+
+          if (!launched && mounted) {
+            showAppNotice(context, '링크를 열 수 없어요.');
+          }
+        } catch (e) {
+          debugPrint('링크 열기 실패: $e');
+          if (mounted) {
+            showAppNotice(context, '링크를 열 수 없어요.');
+          }
+        }
+      },
+      child: image,
     );
   }
 
@@ -447,10 +485,70 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle('메모'),
+        Row(
+          children: [
+            Expanded(child: _sectionTitle('메모')),
+            GestureDetector(
+              onTap: () async {
+                if (_isEditingMemo) {
+                  final success = await _saveMemo();
+
+                  if (success && mounted) {
+                    setState(() {
+                      _isEditingMemo = false;
+                    });
+                  }
+                } else {
+                  setState(() {
+                    _isEditingMemo = true;
+                  });
+                }
+              },
+              child: Container(
+                width: 61,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: _isEditingMemo
+                      ? AppColors.roomAccent
+                      : AppColors.darkIvory,
+                  borderRadius: BorderRadius.circular(57),
+                ),
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!_isEditingMemo) ...[
+                        SvgPicture.asset(
+                          'assets/images/img_detail_memo_edit.svg',
+                          width: 12,
+                          height: 12,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        _isEditingMemo ? '완료' : '수정',
+                        style: const TextStyle(
+                          fontFamily: 'Pretendard',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.black,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 10),
         TextField(
           controller: _memoController,
+          enabled:
+              _isEditingMemo &&
+              !ref.watch(itemDetailProvider).isUpdatingMemo &&
+              !ref.watch(itemDetailProvider).isUpdatingVisibility &&
+              !ref.watch(itemDetailProvider).isDeleting,
           maxLines: 1,
           maxLength: 200,
           style: const TextStyle(
@@ -458,17 +556,17 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             fontSize: 16,
             fontWeight: FontWeight.w400,
             letterSpacing: -0.4,
-            color: Color(0xFF000000),
+            color: AppColors.black,
           ),
           decoration: InputDecoration(
-            counterText: '', // 글자 수 표시 제거
+            counterText: '',
             hintText: '오늘 발견한 취향에 대해 자유롭게 적어보세요',
             hintStyle: const TextStyle(
               fontFamily: 'Pretendard',
               fontSize: 16,
               fontWeight: FontWeight.w400,
               letterSpacing: -0.4,
-              color: Color(0xFF545454),
+              color: AppColors.textSecondary,
             ),
             filled: true,
             fillColor: AppColors.white,
@@ -478,47 +576,101 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.darkIvory,
-                width: 1,
+              borderSide: BorderSide(
+                color: _isEditingMemo
+                    ? AppColors.roomAccent
+                    : AppColors.darkIvory,
+                width: _isEditingMemo ? 1.5 : 1,
               ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.darkIvory,
-                width: 1,
+              borderSide: BorderSide(
+                color: _isEditingMemo
+                    ? AppColors.roomAccent
+                    : AppColors.darkIvory,
+                width: _isEditingMemo ? 1.5 : 1,
               ),
             ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.darkIvory,
-                width: 1,
+            focusedBorder: const OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide(color: AppColors.roomAccent, width: 1.5),
+            ),
+            disabledBorder: const OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide(color: AppColors.darkIvory, width: 1),
+            ),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_isEditingMemo)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 5, right: 4),
+              child: Text(
+                '${_memoController.text.length}/200',
+                style: const TextStyle(
+                  fontFamily: 'Pretendard',
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ),
-          enabled:
-              !ref.watch(itemDetailProvider).isUpdatingMemo &&
-              !ref.watch(itemDetailProvider).isUpdatingVisibility &&
-              !ref.watch(itemDetailProvider).isDeleting,
-          onChanged: (_) {
-            setState(() {});
-          },
-          onSubmitted: (_) => _saveMemo(),
+      ],
+    );
+  }
+
+  Widget _buildLinkSection(String? linkTitle, String linkUrl) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _sectionTitle('링크'),
+            const SizedBox(width: 6),
+            const Text(
+              '(사진 누르면 링크로 이동해요.)',
+              style: TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 42),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            linkUrl,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: Color(0xFF545454),
+            ),
+          ),
         ),
       ],
     );
   }
 
-  Future<void> _saveMemo() async {
-    if (!_hasUnsavedMemo) return;
+  Future<bool> _saveMemo() async {
+    if (!_hasUnsavedMemo) return true;
 
     final success = await ref
         .read(itemDetailProvider.notifier)
         .updateMemo(widget.itemId, _memoController.text);
 
-    if (!mounted) return;
+    if (!mounted) return false;
 
     if (success) {
       final savedMemo = ref.read(itemDetailProvider).item?.memo ?? '';
@@ -532,16 +684,74 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     }
 
     setState(() {});
+    return success;
   }
 
   Widget _buildTagSection(List<String> tags) {
-    return Wrap(
-      spacing: 7,
-      runSpacing: 7,
-      children: tags.isEmpty
-          ? [_tagChip('#', enabled: false)]
-          : tags.map((tag) => _tagChip('#$tag')).toList(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: tags.isEmpty
+              ? [_tagChip('#', enabled: false)]
+              : tags.map((tag) => _tagChip('#$tag')).toList(),
+        ),
+        const SizedBox(height: 14),
+        GestureDetector(
+          onTap: _showReportSheet,
+          behavior: HitTestBehavior.opaque,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgPicture.asset(
+                'assets/images/img_upload_flag.svg',
+                width: 16,
+                height: 16,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 5),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'AI 추천·태그가 이상하다면 '),
+                    TextSpan(
+                      text: '신고하기',
+                      style: const TextStyle(
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
+                style: const TextStyle(
+                  fontFamily: 'Pretendard',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
+  }
+
+  Future<void> _showReportSheet() async {
+    final result = await showModalBottomSheet<ItemReportSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const ItemReportBottomSheet(),
+    );
+
+    if (!mounted || result == null) return;
+
+    // 상세 페이지에서는 analysisId를 확인할 수 없어
+    // 현재는 신고 바텀시트 UI만 연결합니다.
+    debugPrint('신고 대상: ${result.targets}');
+    debugPrint('신고 이유: ${result.reason}');
   }
 
   Widget _tagChip(String label, {bool enabled = true}) {
@@ -636,39 +846,43 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   );
 
   /// 거울 AI 추천 검색어
-  Widget _buildMirrorSearchSection(List<String> searchQueries) {
+  Widget _buildMirrorSearchSection(
+    List<String> searchQueries, {
+    bool showHeader = true,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        InkWell(
-          onTap: () {
-            setState(() {
-              _isRecommendationExpanded = !_isRecommendationExpanded;
-            });
-          },
-          child: widget.tutorial != null
-              ? _guidedHeader(searchQueries.length)
-              : Row(
-                  children: [
-                    const Text(
-                      'AI 추천 상품',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
+        if (showHeader)
+          InkWell(
+            onTap: () {
+              setState(() {
+                _isRecommendationExpanded = !_isRecommendationExpanded;
+              });
+            },
+            child: widget.tutorial != null
+                ? _guidedHeader(searchQueries.length)
+                : Row(
+                    children: [
+                      const Text(
+                        'AI 추천 상품',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      _isRecommendationExpanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
-                  ],
-                ),
-        ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        _isRecommendationExpanded
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        size: 20,
+                        color: AppColors.textSecondary,
+                      ),
+                    ],
+                  ),
+          ),
         if (_isRecommendationExpanded) ...[
           const SizedBox(height: 10),
           if (searchQueries.isEmpty)
@@ -725,23 +939,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     int itemId,
     ItemDetailState state,
   ) {
-    // 거울(furnitureTypeId: 1)의 검색어 영역은 기존 디자인 유지
-    if (furnitureTypeId == 1) {
-      return _buildMirrorSearchSection(state.searchQueries);
-    }
-
-    // 냉장고(furnitureTypeId: 2)
-    if (furnitureTypeId != 2) return const SizedBox.shrink();
-    return _buildFoodSection(itemId, state);
-  }
-
-  Widget _buildFoodSection(int itemId, ItemDetailState state) {
-    const subtitle = '이 기록과 비슷한 아이템 3개';
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // AI 추천 헤더 카드
+        // 모든 가구에서 공통으로 사용하는 AI 추천 헤더
         Material(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(14),
@@ -754,7 +955,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 _isRecommendationExpanded = shouldExpand;
               });
 
-              if (shouldExpand) {
+              // 냉장고와 책장만 기존 추천 API 호출
+              if (shouldExpand && [1, 2, 3, 5, 6].contains(furnitureTypeId)) {
                 ref
                     .read(itemDetailProvider.notifier)
                     .fetchRecommendations(itemId);
@@ -762,72 +964,196 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: widget.tutorial != null
-                  ? _guidedHeader(state.recommendations.length)
-                  : Row(
+              child: Row(
+                children: [
+                  // AI 아이콘
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFFE9DD),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Transform.scale(
+                        scale: 1.5,
+                        child: SvgPicture.asset(
+                          'assets/images/img_detail_AI.svg',
+                          width: 32,
+                          height: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // 제목 및 설명
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // AI 아이콘
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFFFE9DD),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Transform.scale(
-                              scale: 1.5,
-                              child: SvgPicture.asset(
-                                'assets/images/img_detail_AI.svg',
-                                width: 32,
-                                height: 32,
-                              ),
-                            ),
+                        Text(
+                          '이것도 좋아하실 것 같아요!',
+                          style: TextStyle(
+                            fontFamily: 'Pretendard',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(width: 12),
-
-                        // 제목 및 설명
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                '이것도 좋아하실 것 같아요!',
-                                style: TextStyle(
-                                  fontFamily: 'Pretendard',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                style: const TextStyle(
-                                  fontFamily: 'Pretendard',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w400,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
+                        SizedBox(height: 2),
+                        Text(
+                          'AI가 취향에 맞는 아이템을 추천해 드려요.',
+                          style: TextStyle(
+                            fontFamily: 'Pretendard',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                            color: AppColors.textSecondary,
                           ),
-                        ),
-
-                        // 펼치기 / 접기
-                        Icon(
-                          _isRecommendationExpanded
-                              ? Icons.keyboard_arrow_up
-                              : Icons.keyboard_arrow_down,
-                          size: 22,
-                          color: AppColors.textSecondary,
                         ),
                       ],
                     ),
+                  ),
+
+                  // 펼치기 / 접기
+                  Icon(
+                    _isRecommendationExpanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 22,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
+
+        // 가구별 추천 콘텐츠
+        if (_isRecommendationExpanded) ...[
+          const SizedBox(height: 12),
+
+          if (furnitureTypeId == 1)
+            _buildMirrorSearchSection(state.searchQueries, showHeader: false)
+          else if (furnitureTypeId == 2)
+            _buildFoodSection(itemId, state, showHeader: false)
+          else if (furnitureTypeId == 3)
+            _buildBookSection(itemId, state, showHeader: false)
+          else if (furnitureTypeId == 5)
+            _buildTvSection(state)
+          else if (furnitureTypeId == 6)
+            _buildVanitySection(state)
+          else
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: Text('추천 기능을 지원하지 않는 가구예요.')),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFoodSection(
+    int itemId,
+    ItemDetailState state, {
+    bool showHeader = true,
+  }) {
+    const subtitle = '이 기록과 비슷한 아이템 3개';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showHeader)
+          // AI 추천 헤더 카드
+          Material(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                final shouldExpand = !_isRecommendationExpanded;
+
+                setState(() {
+                  _isRecommendationExpanded = shouldExpand;
+                });
+
+                if (shouldExpand) {
+                  ref
+                      .read(itemDetailProvider.notifier)
+                      .fetchRecommendations(itemId);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: widget.tutorial != null
+                    ? _guidedHeader(state.recommendations.length)
+                    : Row(
+                        children: [
+                          // AI 아이콘
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFFE9DD),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Transform.scale(
+                                scale: 1.5,
+                                child: SvgPicture.asset(
+                                  'assets/images/img_detail_AI.svg',
+                                  width: 32,
+                                  height: 32,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+
+                          // 제목 및 설명
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '이것도 좋아하실 것 같아요!',
+                                  style: TextStyle(
+                                    fontFamily: 'Pretendard',
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitle,
+                                  style: const TextStyle(
+                                    fontFamily: 'Pretendard',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // 펼치기 / 접기
+                          Icon(
+                            _isRecommendationExpanded
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down,
+                            size: 22,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
 
         // 추천 아이템 목록
         if (_isRecommendationExpanded) ...[
@@ -893,6 +1219,152 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     );
   }
 
+  Widget _buildBookSection(
+    int itemId,
+    ItemDetailState state, {
+    bool showHeader = true,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showHeader)
+          InkWell(
+            onTap: () {
+              final shouldExpand = !_isRecommendationExpanded;
+
+              setState(() {
+                _isRecommendationExpanded = shouldExpand;
+              });
+            },
+            child: Row(
+              children: [
+                const Text(
+                  '이것도 좋아하실 것 같아요!',
+                  style: TextStyle(
+                    fontFamily: 'Pretendard',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                Icon(
+                  _isRecommendationExpanded
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 22,
+                  color: AppColors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        if (_isRecommendationExpanded) ...[
+          const SizedBox(height: 12),
+
+          if (state.isLoadingRecommendations)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: CircularProgressIndicator(color: AppColors.primary),
+              ),
+            )
+          else if (state.recommendationError != null)
+            Center(
+              child: Column(
+                children: [
+                  const Text('책 추천을 불러오지 못했어요.'),
+                  TextButton(
+                    onPressed: () => ref
+                        .read(itemDetailProvider.notifier)
+                        .fetchRecommendations(itemId),
+                    child: const Text('다시 시도'),
+                  ),
+                ],
+              ),
+            )
+          else if (state.bookRecommendations.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  '추천할 책이 없어요.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 205,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: state.bookRecommendations.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final book = state.bookRecommendations[index];
+
+                  return GestureDetector(
+                    onTap: book.url == null || book.url!.isEmpty
+                        ? null
+                        : () async {
+                            final uri = Uri.tryParse(book.url!);
+                            if (uri == null) return;
+
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
+                          },
+                    child: SizedBox(
+                      width: 108,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(15),
+                              child: Image.network(
+                                book.thumbnail,
+                                width: 108,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => _imagePlaceholder(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            book.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            book.authors.join(', '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildRecommendationCard(ItemRecommendationModel item) {
     return SizedBox(
       width: 108,
@@ -939,38 +1411,192 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     );
   }
 
+  /// TV AI 추천 콘텐츠
+  Widget _buildTvSection(ItemDetailState state) {
+    if (state.isLoadingRecommendations) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
+    if (state.recommendationError != null) {
+      return const Center(
+        child: Text(
+          'TV 추천을 불러오지 못했어요.',
+          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+      );
+    }
+
+    if (state.tvRecommendations.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: Text(
+            '추천할 영상이 없어요.',
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 180,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: state.tvRecommendations.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final video = state.tvRecommendations[index];
+
+          return SizedBox(
+            width: 140,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(15),
+                    child: video.imageUrl == null || video.imageUrl!.isEmpty
+                        ? _imagePlaceholder()
+                        : Image.network(
+                            video.imageUrl!,
+                            width: 140,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => _imagePlaceholder(),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  video.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 화장대 AI 추천 콘텐츠
+  Widget _buildVanitySection(ItemDetailState state) {
+    if (state.isLoadingRecommendations) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
+    if (state.recommendationError != null) {
+      return const Center(
+        child: Text(
+          '상품 추천을 불러오지 못했어요.',
+          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+      );
+    }
+
+    if (state.vanityRecommendations.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: Text(
+            '추천할 상품이 없어요.',
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 180,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: state.vanityRecommendations.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final product = state.vanityRecommendations[index];
+
+          return SizedBox(
+            width: 108,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(15),
+                    child: product.imageUrl == null || product.imageUrl!.isEmpty
+                        ? _imagePlaceholder()
+                        : Image.network(
+                            product.imageUrl!,
+                            width: 108,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => _imagePlaceholder(),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildBottomButtons(bool isDeleting) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
-      child: Center(
-        child: SizedBox(
-          width: 230,
-          height: 50,
-          child: OutlinedButton(
-            onPressed: isDeleting ? null : _deleteItem,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.buttonSecondary,
-              foregroundColor: AppColors.textSecondary,
-              side: const BorderSide(color: AppColors.border, width: 1),
-              shape: const StadiumBorder(),
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            ),
-            child: isDeleting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text(
-                    '삭제하기',
-                    style: TextStyle(
-                      fontFamily: 'Pretendard',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+      padding: const EdgeInsets.fromLTRB(20, 8, 10, 12),
+      child: SizedBox(
+        width: double.infinity,
+        height: 50,
+        child: OutlinedButton(
+          onPressed: isDeleting ? null : _deleteItem,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: AppColors.buttonSecondary,
+            foregroundColor: AppColors.textSecondary,
+            side: const BorderSide(color: AppColors.border, width: 1),
+            shape: const StadiumBorder(),
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           ),
+          child: isDeleting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text(
+                  '삭제하기',
+                  style: TextStyle(
+                    fontFamily: 'Pretendard',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
         ),
       ),
     );

@@ -5,6 +5,8 @@ class ItemDetailModel {
     required this.recordedOn,
     required this.imageUrl,
     this.memo,
+    this.linkUrl,
+    this.linkTitle,
     required this.visibility,
     required this.tags,
     required this.createdAt,
@@ -15,6 +17,8 @@ class ItemDetailModel {
   final String recordedOn;
   final String imageUrl;
   final String? memo;
+  final String? linkUrl;
+  final String? linkTitle;
   final String visibility;
   final List<String> tags;
   final DateTime createdAt;
@@ -28,6 +32,8 @@ class ItemDetailModel {
       recordedOn: json['recordedOn']?.toString() ?? '',
       imageUrl: json['imageUrl']?.toString() ?? '',
       memo: json['memo']?.toString(),
+      linkUrl: json['linkUrl']?.toString(),
+      linkTitle: json['linkTitle']?.toString(),
       visibility: json['visibility']?.toString() ?? 'PRIVATE',
       tags: (json['tags'] as List<dynamic>? ?? [])
           .map((tag) => tag.toString())
@@ -37,14 +43,71 @@ class ItemDetailModel {
   }
 }
 
+/// 냉장고 추천 모델
 class ItemRecommendationModel {
-  const ItemRecommendationModel({required this.name, this.imageUrl});
+  const ItemRecommendationModel({required this.name, required this.imageUrl});
+
+  final String name;
+  final String imageUrl;
+
+  factory ItemRecommendationModel.fromJson(Map<String, dynamic> json) {
+    return ItemRecommendationModel(
+      name: json['name']?.toString() ?? '',
+      imageUrl: json['imageUrl']?.toString() ?? '',
+    );
+  }
+}
+
+/// 책장 추천 모델
+class BookRecommendationModel {
+  const BookRecommendationModel({
+    required this.title,
+    required this.authors,
+    required this.thumbnail,
+    this.url,
+  });
+
+  final String title;
+  final List<String> authors;
+  final String thumbnail;
+  final String? url;
+
+  factory BookRecommendationModel.fromJson(Map<String, dynamic> json) {
+    return BookRecommendationModel(
+      title: json['title']?.toString() ?? '',
+      authors: (json['authors'] as List<dynamic>? ?? [])
+          .map((author) => author.toString())
+          .toList(),
+      thumbnail: json['thumbnail']?.toString() ?? '',
+      url: json['url']?.toString(),
+    );
+  }
+}
+
+/// TV 추천 모델
+class TvRecommendationModel {
+  const TvRecommendationModel({required this.title, this.imageUrl});
+
+  final String title;
+  final String? imageUrl;
+
+  factory TvRecommendationModel.fromJson(Map<String, dynamic> json) {
+    return TvRecommendationModel(
+      title: json['title']?.toString() ?? '',
+      imageUrl: json['imageUrl']?.toString(),
+    );
+  }
+}
+
+/// 화장대 추천 모델
+class VanityRecommendationModel {
+  const VanityRecommendationModel({required this.name, this.imageUrl});
 
   final String name;
   final String? imageUrl;
 
-  factory ItemRecommendationModel.fromJson(Map<String, dynamic> json) {
-    return ItemRecommendationModel(
+  factory VanityRecommendationModel.fromJson(Map<String, dynamic> json) {
+    return VanityRecommendationModel(
       name: json['name']?.toString() ?? '',
       imageUrl: json['imageUrl']?.toString(),
     );

@@ -16,6 +16,9 @@ class RoomFurniture {
 
   bool get isLocalBox => code == 'box' && typeId == -1;
 
+  /// 피드 API에 전달할 서버 가구 ID
+  int get feedTypeId => isLocalBox ? 4 : typeId;
+
   static List<RoomFurniture> withYardBox(List<RoomFurniture> items) => [
     for (final item in items)
       if (item.code == 'box' && !item.isLocalBox)
