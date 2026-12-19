@@ -6,6 +6,7 @@ import '../../../item/presentation/providers/item_upload_provider.dart';
 import '../../data/item_detail_model.dart';
 import '../../data/item_detail_repository.dart';
 import '../../../item/data/item_recommendation_storage.dart';
+import '../../../item/data/item_repository.dart';
 
 final itemDetailRepositoryProvider = Provider<ItemDetailRepository>((ref) {
   return ItemDetailRepository(ref.watch(apiClientProvider));
@@ -18,26 +19,35 @@ class ItemDetailState {
     this.isDeleting = false,
     this.errorMessage,
     this.recommendations = const [],
+    this.bookRecommendations = const [],
     this.searchQueries = const [],
     this.isLoadingRecommendations = false,
     this.recommendationError,
     this.hasLoadedRecommendations = false,
     this.isUpdatingVisibility = false,
     this.isUpdatingMemo = false,
+    this.tvRecommendations = const [],
+    this.vanityRecommendations = const [],
+    this.isReporting = false,
+    this.hasReported = false,
   });
 
   final ItemDetailModel? item;
   final bool isLoading;
   final bool isDeleting;
   final String? errorMessage;
-
+  final List<BookRecommendationModel> bookRecommendations;
   final List<ItemRecommendationModel> recommendations;
+  final List<TvRecommendationModel> tvRecommendations;
+  final List<VanityRecommendationModel> vanityRecommendations;
   final List<String> searchQueries;
   final bool isLoadingRecommendations;
   final String? recommendationError;
   final bool hasLoadedRecommendations;
   final bool isUpdatingVisibility;
   final bool isUpdatingMemo;
+  final bool isReporting;
+  final bool hasReported;
 
   ItemDetailState copyWith({
     ItemDetailModel? item,
@@ -50,10 +60,15 @@ class ItemDetailState {
     List<String>? searchQueries,
     bool? isLoadingRecommendations,
     String? recommendationError,
+    List<BookRecommendationModel>? bookRecommendations,
     bool clearRecommendationError = false,
     bool? hasLoadedRecommendations,
     bool? isUpdatingVisibility,
     bool? isUpdatingMemo,
+    List<TvRecommendationModel>? tvRecommendations,
+    List<VanityRecommendationModel>? vanityRecommendations,
+    bool? isReporting,
+    bool? hasReported,
   }) {
     return ItemDetailState(
       item: clearItem ? null : item ?? this.item,
@@ -61,6 +76,7 @@ class ItemDetailState {
       isDeleting: isDeleting ?? this.isDeleting,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       recommendations: recommendations ?? this.recommendations,
+      bookRecommendations: bookRecommendations ?? this.bookRecommendations,
       searchQueries: searchQueries ?? this.searchQueries,
       isLoadingRecommendations:
           isLoadingRecommendations ?? this.isLoadingRecommendations,
@@ -71,6 +87,11 @@ class ItemDetailState {
           hasLoadedRecommendations ?? this.hasLoadedRecommendations,
       isUpdatingVisibility: isUpdatingVisibility ?? this.isUpdatingVisibility,
       isUpdatingMemo: isUpdatingMemo ?? this.isUpdatingMemo,
+      tvRecommendations: tvRecommendations ?? this.tvRecommendations,
+      vanityRecommendations:
+          vanityRecommendations ?? this.vanityRecommendations,
+      isReporting: isReporting ?? this.isReporting,
+      hasReported: hasReported ?? this.hasReported,
     );
   }
 }
@@ -97,6 +118,8 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   }
 
   /// 상세 화면 진입 시 최신 이미지 URL을 포함한 상세 정보를 조회한다.
+
+  /// 상세 화면 진입 시 최신 이미지 URL을 포함한 상세 정보를 조회한다.
   Future<void> fetchDetail(int itemId) async {
     final requestId = ++_requestId;
     _recommendationRequestId++;
@@ -108,10 +131,8 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
 
       if (!ref.mounted || requestId != _requestId) return;
 
+      // API 응답에 포함된 linkUrl은 ItemDetailModel에서 관리
       state = ItemDetailState(item: item);
-
-      // 거울(furnitureTypeId: 1)의 검색어 불러오기
-      await fetchSearchQueries(itemId);
     } catch (e) {
       if (!ref.mounted || requestId != _requestId) return;
 
@@ -135,12 +156,17 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   }
 
   /// 냉장고 기록 기반 AI 음식 추천
+  /// 냉장고 또는 책장 기록 기반 AI 추천
   Future<void> fetchRecommendations(int itemId) async {
     if (state.isLoadingRecommendations ||
         state.hasLoadedRecommendations ||
         state.isDeleting) {
       return;
     }
+
+    final furnitureTypeId = state.item?.furnitureTypeId;
+
+    if (![1, 2, 3, 5, 6].contains(furnitureTypeId)) return;
 
     final requestId = ++_recommendationRequestId;
 
@@ -150,12 +176,58 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
     );
 
     try {
-      final recommendations = await _repository.getRecommendations(itemId);
+      final response = await _repository.getRecommendations(itemId);
 
       if (!ref.mounted || requestId != _recommendationRequestId) return;
 
+      switch (furnitureTypeId) {
+        case 1:
+          state = state.copyWith(
+            searchQueries: response
+                .take(3)
+                .map((json) => json['query'].toString())
+                .toList(),
+          );
+          break;
+
+        case 2:
+          state = state.copyWith(
+            recommendations: response
+                .take(3)
+                .map((json) => ItemRecommendationModel.fromJson(json))
+                .toList(),
+          );
+          break;
+
+        case 3:
+          state = state.copyWith(
+            bookRecommendations: response
+                .take(3)
+                .map((json) => BookRecommendationModel.fromJson(json))
+                .toList(),
+          );
+          break;
+
+        case 5:
+          state = state.copyWith(
+            tvRecommendations: response
+                .take(3)
+                .map((json) => TvRecommendationModel.fromJson(json))
+                .toList(),
+          );
+          break;
+
+        case 6:
+          state = state.copyWith(
+            vanityRecommendations: response
+                .take(3)
+                .map((json) => VanityRecommendationModel.fromJson(json))
+                .toList(),
+          );
+          break;
+      }
+
       state = state.copyWith(
-        recommendations: recommendations,
         isLoadingRecommendations: false,
         hasLoadedRecommendations: true,
       );
@@ -166,6 +238,48 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
         isLoadingRecommendations: false,
         recommendationError: requestErrorMessage(e),
       );
+    }
+  }
+
+  /// AI 분석 결과 신고
+  Future<bool> reportAnalysis({
+    required List<String> targets,
+    required String reason,
+  }) async {
+    final analysisId = state.item?.analysisId;
+
+    if (analysisId == null ||
+        state.isReporting ||
+        state.hasReported ||
+        state.isDeleting) {
+      return false;
+    }
+
+    state = state.copyWith(isReporting: true, clearError: true);
+
+    try {
+      await ref
+          .read(itemRepositoryProvider)
+          .reportAnalysis(
+            analysisId: analysisId.toString(),
+            targets: targets,
+            reason: reason,
+          );
+
+      if (!ref.mounted) return false;
+
+      state = state.copyWith(isReporting: false, hasReported: true);
+
+      return true;
+    } catch (e) {
+      if (!ref.mounted) return false;
+
+      state = state.copyWith(
+        isReporting: false,
+        errorMessage: requestErrorMessage(e),
+      );
+
+      return false;
     }
   }
 
@@ -258,13 +372,6 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
 
     try {
       await _repository.deleteItem(itemId);
-
-      // 서버 삭제 성공 후 로컬 검색어 삭제
-      try {
-        await ItemRecommendationStorage().deleteSearchQueries(itemId);
-      } catch (_) {
-        // Browser storage is optional; keep the successfully loaded server data.
-      }
 
       if (!ref.mounted || requestId != _requestId || state.item?.id != itemId) {
         return true;

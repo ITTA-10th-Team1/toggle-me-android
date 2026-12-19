@@ -8,6 +8,7 @@ import '../../../core/widgets/room_navigation.dart';
 import '../../guide/presentation/tutorial_coach.dart';
 import '../../guide/presentation/tutorial_run.dart';
 import 'providers/feed_provider.dart';
+import '../../../app/router/app_routes.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({super.key, required this.furnitureTypeId, this.tutorial});
@@ -396,17 +397,53 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     // 등록된 아이템이 없는 경우
     if (state.items.isEmpty) {
-      return GridView.builder(
-        controller: _scrollController,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 4,
-          crossAxisSpacing: 5,
-          mainAxisSpacing: 8,
-          childAspectRatio: 0.78,
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '아직 담긴 기록이 없어요!',
+              style: TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 20,
+                fontWeight: FontWeight.w400,
+                height: 1,
+                letterSpacing: -0.5,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: 178,
+              height: 53,
+              child: ElevatedButton(
+                onPressed: () {
+                  context.push(AppRoutes.itemCreate);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.roomAccent,
+                  foregroundColor: AppColors.black,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text(
+                  '기록하러 가기',
+                  style: TextStyle(
+                    fontFamily: 'Pretendard',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                    height: 19.78 / 18,
+                    letterSpacing: -0.45,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        itemCount: 0,
-        itemBuilder: (context, index) => const SizedBox.shrink(),
       );
     }
 

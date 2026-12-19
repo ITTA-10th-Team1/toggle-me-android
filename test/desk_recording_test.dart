@@ -84,6 +84,7 @@ class _Upload extends ItemUploadNotifier {
     required int furnitureTypeId,
     required String memo,
     required String visibility,
+    String? linkUrl,
   }) async {
     submittedId = furnitureTypeId;
     submittedVisibility = visibility;
@@ -141,6 +142,7 @@ void main() {
       expect(await c.read(recordingFurnitureProvider.future), {
         'mirror': 71,
         'desk': 103,
+        'box': 4,
       });
     },
   );

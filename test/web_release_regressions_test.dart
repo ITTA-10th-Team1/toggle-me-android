@@ -91,6 +91,7 @@ class _ItemRepository extends ItemRepository {
   @override
   Future<int> registerItem({
     required String imageKey,
+    String? linkUrl,
     required int furnitureTypeId,
     required String memo,
     required String visibility,

@@ -16,20 +16,20 @@ class ItemReportBottomSheet extends StatefulWidget {
 }
 
 class _ItemReportBottomSheetState extends State<ItemReportBottomSheet> {
-  final Set<String> _selectedTargets = {'RECOMMENDED_TAG'};
+  final Set<String> _selectedTargets = {'TAG'};
 
   String _selectedReason = 'INAPPROPRIATE';
 
   final List<Map<String, String>> _targets = const [
     {'label': '카테고리', 'value': 'CATEGORY'},
-    {'label': '추천 태그', 'value': 'RECOMMENDED_TAG'},
+    {'label': '추천 태그', 'value': 'TAG'},
   ];
 
   final List<Map<String, String>> _reasons = const [
     {'label': '불쾌하거나 부적절한 내용이에요', 'value': 'INAPPROPRIATE'},
     {'label': '사진과 맞지 않아요', 'value': 'MISMATCH'},
     {'label': '개인정보가 드러나요', 'value': 'PRIVACY'},
-    {'label': '기타', 'value': 'ETC'},
+    {'label': '기타', 'value': 'OTHER'},
   ];
 
   void _toggleTarget(String value) {
