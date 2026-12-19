@@ -17,6 +17,20 @@ abstract class WebAccountDeleteService {
 
   /// 구글로 가입한 계정: 구글 ID 토큰으로 로그인 → 같은 토큰으로 본인 확인 후 탈퇴
   Future<void> deleteWithGoogle(String idToken);
+
+  /// 카카오로 가입한 계정 1단계: 카카오 인가 코드로 로그인해서 Access Token을 받아요.
+  Future<String> loginWithKakaoCode({
+    required String code,
+    required String redirectUri,
+  });
+
+  /// 카카오로 가입한 계정 2단계: 새로 받은 인가 코드로 본인 확인 후 탈퇴
+  /// (인가 코드는 한 번만 쓸 수 있어서 1단계 코드와 달라요)
+  Future<void> deleteWithKakaoCode({
+    required String accessToken,
+    required String code,
+    required String redirectUri,
+  });
 }
 
 /// 실제 서버를 쓰는 웹 탈퇴 서비스
@@ -45,6 +59,22 @@ class ApiWebAccountDeleteService implements WebAccountDeleteService {
     });
     await _delete(accessToken, {'googleIdToken': idToken});
   }
+
+  @override
+  Future<String> loginWithKakaoCode({
+    required String code,
+    required String redirectUri,
+  }) => _login(kakaoCodeLoginPath, {'code': code, 'redirectUri': redirectUri});
+
+  @override
+  Future<void> deleteWithKakaoCode({
+    required String accessToken,
+    required String code,
+    required String redirectUri,
+  }) => _delete(accessToken, {'kakaoCode': code, 'redirectUri': redirectUri});
+
+  /// 웹 카카오 로그인 (인가 코드를 서버가 카카오 토큰으로 바꿔요)
+  static const kakaoCodeLoginPath = '/api/v1/auth/oauth/kakao/code';
 
   /// 로그인해서 우리 서비스의 Access Token을 받아요. (저장하지 않음)
   Future<String> _login(String path, Map<String, dynamic> body) async {

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!--
+  웹 회원 탈퇴: 카카오 본인 확인에서 돌아오는 주소 (/delete-account?code=...&state=...)
+  카카오는 # 뒤 주소로 돌려보낼 수 없어서, 여기서 Flutter 탈퇴 화면(/#/delete-account)으로 넘겨줘요.
+  인가 코드가 주소창·방문 기록에 남지 않게, 돌아온 값은 이 탭에만 잠깐 남기고 주소에서는 빼요.
+  (이름은 kakao_web_auth_web.dart의 _returnKey와 같아야 해요)
+-->
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>회원 탈퇴 · 토글미</title>
+    <script>
+      try {
+        sessionStorage.setItem('toggleme.accountDelete.kakaoReturn', location.search);
+      } catch (e) {}
+      location.replace('/#/delete-account');
+    </script>
+  </head>
+  <body></body>
+</html>

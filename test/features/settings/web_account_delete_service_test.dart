@@ -42,6 +42,34 @@ void main() {
     expect(adapter.requests[1].headers['Authorization'], 'Bearer acc');
   });
 
+  test('카카오: 인가 코드로 로그인하고, 새 인가 코드로 본인 확인해서 탈퇴', () async {
+    final adapter = _Adapter((o) => o.method == 'POST' ? loginOk : (204, null));
+    final service = _service(adapter);
+
+    final token = await service.loginWithKakaoCode(
+      code: 'code-1',
+      redirectUri: 'https://toggle.test/delete-account',
+    );
+    await service.deleteWithKakaoCode(
+      accessToken: token,
+      code: 'code-2',
+      redirectUri: 'https://toggle.test/delete-account',
+    );
+
+    expect(token, 'acc');
+    expect(adapter.requests[0].path, '/api/v1/auth/oauth/kakao/code');
+    expect(adapter.requests[0].data, {
+      'code': 'code-1',
+      'redirectUri': 'https://toggle.test/delete-account',
+    });
+    expect(adapter.requests[1].method, 'DELETE');
+    expect(adapter.requests[1].headers['Authorization'], 'Bearer acc');
+    expect(adapter.requests[1].data, {
+      'kakaoCode': 'code-2',
+      'redirectUri': 'https://toggle.test/delete-account',
+    });
+  });
+
   test('비밀번호가 틀리면 탈퇴 요청을 보내지 않아요', () async {
     final adapter = _Adapter(
       (_) => (401, {'code': 'CREDENTIALS_INVALID', 'message': 'x'}),

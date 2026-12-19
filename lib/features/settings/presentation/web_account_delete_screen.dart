@@ -11,6 +11,7 @@ import '../../auth/presentation/widgets/login_text_field.dart';
 import '../../auth/presentation/widgets/primary_button.dart';
 import '../../auth/presentation/widgets/social_login_button.dart';
 import '../data/google_id_token_source.dart';
+import '../data/kakao_web_auth.dart';
 import '../data/web_account_delete_service.dart';
 import 'widgets/settings_dialogs.dart';
 
@@ -20,20 +21,28 @@ import 'widgets/settings_dialogs.dart';
 /// 모양은 로그인 화면, 확인 팝업은 설정의 회원 탈퇴와 같아요.
 /// - 아이디 계정: 아이디·비밀번호 입력 → [탈퇴하기]
 /// - 구글 계정: 구글 버튼으로 본인 확인
-/// - 카카오 계정: 웹 카카오 로그인이 아직 없어서 앱에서 탈퇴하도록 안내
-///   TODO(kakao-web): 카카오 콘솔 Redirect URI·REST 키 설정 후 kakaoCode로 탈퇴 연결
+/// - 카카오 계정: 카카오 로그인 페이지에 두 번 다녀와요.
+///   1) 로그인용 인가 코드 → 로그인  2) 본인 확인용 인가 코드 → 탈퇴
+///   (인가 코드는 한 번만 쓸 수 있어서 두 번 받아요. 두 번째는 바로 돌아와요)
 class WebAccountDeleteScreen extends StatefulWidget {
-  const WebAccountDeleteScreen({super.key, this.service, this.google});
+  const WebAccountDeleteScreen({
+    super.key,
+    this.service,
+    this.google,
+    this.kakao,
+  });
 
   final WebAccountDeleteService? service;
   final GoogleIdTokenSource? google;
+  final KakaoWebAuth? kakao;
 
   @override
   State<WebAccountDeleteScreen> createState() => _WebAccountDeleteScreenState();
 }
 
 class _WebAccountDeleteScreenState extends State<WebAccountDeleteScreen> {
-  static const _kakaoMessage = '카카오 계정은 토글미 앱의 설정 > 회원 탈퇴에서 탈퇴해 주세요.';
+  static const _kakaoUnavailableMessage =
+      '카카오 계정은 토글미 앱의 설정 > 회원 탈퇴에서 탈퇴해 주세요.';
   static const _googleUnavailableMessage =
       '구글 계정은 토글미 앱의 설정 > 회원 탈퇴에서 탈퇴해 주세요.';
 
@@ -41,6 +50,7 @@ class _WebAccountDeleteScreenState extends State<WebAccountDeleteScreen> {
   final _passwordController = TextEditingController();
   late final _service = widget.service ?? ApiWebAccountDeleteService();
   late final _google = widget.google ?? GoogleIdTokenSource();
+  late final _kakao = widget.kakao ?? KakaoWebAuth();
   StreamSubscription<String>? _googleTokens;
 
   bool _googleReady = false;
@@ -57,6 +67,13 @@ class _WebAccountDeleteScreenState extends State<WebAccountDeleteScreen> {
     _idController.addListener(_onInputChanged);
     _passwordController.addListener(_onInputChanged);
     _prepareGoogle();
+    final kakaoReturn = _kakao.takeReturn();
+    if (kakaoReturn != null) {
+      // 첫 화면을 그린 뒤 처리해요. (안내 문구를 띄우려면 화면이 있어야 해요)
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onKakaoReturn(kakaoReturn),
+      );
+    }
   }
 
   void _onInputChanged() => setState(() {});
@@ -101,6 +118,71 @@ class _WebAccountDeleteScreenState extends State<WebAccountDeleteScreen> {
     _showMessage('구글 본인 확인을 하지 못했어요. 다시 시도해 주세요.');
   }
 
+  /// 카카오 버튼: 확인 팝업 → 카카오 로그인 페이지로 (1단계)
+  Future<void> _onKakaoPressed() async {
+    if (_isLoading) return;
+    if (!_kakao.isAvailable) {
+      _showMessage(_kakaoUnavailableMessage);
+      return;
+    }
+    if (!await _confirm() || !mounted) return;
+    _kakao.clear();
+    setState(() => _isLoading = true);
+    _kakao.authorize(KakaoDeleteStep.login);
+  }
+
+  /// 카카오 로그인 페이지에서 돌아왔을 때
+  Future<void> _onKakaoReturn(Map<String, String> query) async {
+    final step = _kakao.consumeState(query['state']);
+    final code = query['code'];
+
+    // 내가 보낸 요청이 아니거나(state 불일치·이미 씀), 카카오 창에서 취소했으면
+    // 보관한 값을 지우고 처음 화면에 그대로 있어요. (취소는 안내 없음, 로그인 화면과 같은 규칙)
+    if (step == null || code == null || code.isEmpty) {
+      _kakao.clear();
+      if (step != null && query['error'] != 'access_denied') {
+        _showMessage('카카오 본인 확인을 하지 못했어요. 다시 시도해 주세요.');
+      }
+      return;
+    }
+
+    switch (step) {
+      case KakaoDeleteStep.login:
+        // 1단계: 로그인해서 받은 토큰을 잠깐 보관하고, 본인 확인용 코드를 받으러 가요.
+        setState(() => _isLoading = true);
+        try {
+          final accessToken = await _service.loginWithKakaoCode(
+            code: code,
+            redirectUri: _kakao.redirectUri,
+          );
+          _kakao.keepAccessToken(accessToken);
+          _kakao.authorize(KakaoDeleteStep.delete);
+        } on AuthException catch (e) {
+          _kakao.clear();
+          _showMessage(e.message);
+          if (mounted) setState(() => _isLoading = false);
+        } catch (_) {
+          _kakao.clear();
+          _showMessage('탈퇴 중 문제가 생겼어요. 다시 시도해 주세요.');
+          if (mounted) setState(() => _isLoading = false);
+        }
+      case KakaoDeleteStep.delete:
+        // 2단계: 보관한 토큰 + 새 인가 코드로 탈퇴 (확인 팝업은 1단계 전에 봤어요)
+        final accessToken = _kakao.takeAccessToken();
+        if (accessToken == null) {
+          _showMessage('탈퇴를 마치지 못했어요. 처음부터 다시 시도해 주세요.');
+          return;
+        }
+        await _runDelete(
+          () => _service.deleteWithKakaoCode(
+            accessToken: accessToken,
+            code: code,
+            redirectUri: _kakao.redirectUri,
+          ),
+        );
+    }
+  }
+
   void _onDeletePressed() {
     if (_isLoading || !_canDelete) return;
     FocusScope.of(context).unfocus();
@@ -111,16 +193,22 @@ class _WebAccountDeleteScreenState extends State<WebAccountDeleteScreen> {
     );
   }
 
-  /// 설정의 회원 탈퇴와 같은 확인 팝업 → 탈퇴 요청
-  Future<void> _confirmAndDelete(Future<void> Function() delete) async {
-    final confirmed = await showSettingsConfirmDialog(
-      context,
-      title: '정말 탈퇴할까요?',
-      message: '기록과 방이 모두 삭제되고\n되돌릴 수 없어요',
-      confirmText: '탈퇴하기',
-    );
-    if (!confirmed || !mounted || _isLoading) return;
+  /// 설정의 회원 탈퇴와 같은 확인 팝업
+  Future<bool> _confirm() => showSettingsConfirmDialog(
+    context,
+    title: '정말 탈퇴할까요?',
+    message: '기록과 방이 모두 삭제되고\n되돌릴 수 없어요',
+    confirmText: '탈퇴하기',
+  );
 
+  /// 확인 팝업 → 탈퇴 요청
+  Future<void> _confirmAndDelete(Future<void> Function() delete) async {
+    if (!await _confirm() || !mounted || _isLoading) return;
+    await _runDelete(delete);
+  }
+
+  /// 탈퇴 요청. 성공하면 완료 화면, 실패하면 안내 문구
+  Future<void> _runDelete(Future<void> Function() delete) async {
     setState(() => _isLoading = true);
     try {
       await delete();
@@ -245,7 +333,7 @@ class _WebAccountDeleteScreenState extends State<WebAccountDeleteScreen> {
           children: [
             SocialLoginButton(
               type: SocialType.kakao,
-              onPressed: () => _showMessage(_kakaoMessage),
+              onPressed: _onKakaoPressed,
             ),
             const SizedBox(width: LoginStyle.socialGap),
             _googleReady
