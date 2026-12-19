@@ -25,6 +25,10 @@ class FakeSettingsService implements SettingsService {
   Object? weatherSaveError;
   final weatherSaves = <WeatherRegion?>[];
 
+  /// AI 사진 분석 동의 켜고 끈 기록
+  final aiPhotoChanges = <bool>[];
+  Object? aiPhotoError;
+
   int logoutCount = 0;
   final passwordChanges = <({String current, String next})>[];
   final withdrawals = <({SettingsAccount account, String? password})>[];
@@ -38,6 +42,13 @@ class FakeSettingsService implements SettingsService {
 
   @override
   Future<String> appVersion() async => '1.0.0';
+
+  @override
+  Future<void> setAiPhotoConsent(bool agreed) async {
+    aiPhotoChanges.add(agreed);
+    final error = aiPhotoError;
+    if (error != null) throw error;
+  }
 
   @override
   Future<void> logout() async {

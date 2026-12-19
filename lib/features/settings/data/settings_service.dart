@@ -1,6 +1,7 @@
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/network/member_api.dart';
+import '../../auth/data/consent_service.dart';
 import '../../auth/data/google_auth_client.dart';
 import '../../auth/data/kakao_auth_client.dart';
 import '../../auth/data/models/login_method.dart';
@@ -40,6 +41,9 @@ abstract class SettingsService {
     SettingsAccount account,
     WeatherRegion? region,
   );
+
+  /// AI 사진 분석 동의 켜고 끄기. 실패하면 [SettingsException]
+  Future<void> setAiPhotoConsent(bool agreed);
 }
 
 /// 화면에 그대로 보여줄 수 있는 오류
@@ -70,6 +74,7 @@ class PasswordChangeException extends SettingsException {
 /// 실제 서버를 쓰는 설정 서비스
 ///
 /// - 회원: GET /api/v1/members/me, POST /auth/logout, PUT /auth/password, DELETE /members/me
+/// - AI 사진 분석 동의: POST /members/me/consents, DELETE /members/me/consents/AI_PHOTO
 /// - 비회원: 로그인 토큰이 기기의 다른 자리(guest.)에 있어요. 탈퇴만 해요.
 class ApiSettingsService implements SettingsService {
   ApiSettingsService({
@@ -111,6 +116,7 @@ class ApiSettingsService implements SettingsService {
           nickname: nickname ?? '',
           loginMethod: await _api.tokens.getLoginMethod(),
           memberId: memberId is num ? memberId.toInt() : null,
+          aiPhotoConsented: ConsentStatus.fromMe(me)?.aiPhotoConsented,
         );
       } on MemberApiException catch (e) {
         // 로그인 유지 기간(14일)이 지나 갱신이 거절되면 MemberApi가 기기의 토큰을 지워요.
@@ -153,6 +159,15 @@ class ApiSettingsService implements SettingsService {
       await _weatherRegions.save(region, memberId: account.memberId);
     } catch (_) {
       throw const SettingsException('지역을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
+  }
+
+  @override
+  Future<void> setAiPhotoConsent(bool agreed) async {
+    try {
+      await ConsentService(api: _api).setAiPhoto(agreed);
+    } on MemberApiException catch (e) {
+      throw SettingsException(e.message);
     }
   }
 

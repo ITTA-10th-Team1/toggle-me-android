@@ -43,20 +43,24 @@ class ConsentDetail {
 /// 동의를 거부하면 가입할 수 없다는 안내 (두 개인정보 화면 공통)
 const consentRefusalNote = '동의를 거부할 수 있지만, 거부하면\n토글미를 이용할 수 없어요.';
 
-/// 동의 항목. 모두 필수예요.
+/// 동의 항목. AI 사진 분석만 선택이고 나머지는 필수예요.
 enum ConsentItem {
   age('만 18세 이상입니다'),
   service('서비스 이용약관 동의', detail: serviceTermsDetail),
   privacyCollect('개인정보 수집·이용 동의', detail: privacyCollectDetail),
-  privacyAbroad('개인정보 국외 이전 동의', detail: privacyAbroadDetail);
+  privacyAbroad('개인정보 국외 이전 동의', detail: privacyAbroadDetail),
+  aiPhoto('AI 사진 분석 동의', detail: aiPhotoDetail, isRequired: false);
 
-  const ConsentItem(this.label, {this.detail});
+  const ConsentItem(this.label, {this.detail, this.isRequired = true});
 
-  /// 목록에 보여줄 문구 ('(필수)'는 화면이 앞에 붙여요)
+  /// 목록에 보여줄 문구 ('(필수)'·'(선택)'은 화면이 앞에 붙여요)
   final String label;
 
   /// 눌러서 볼 상세 내용. 없으면 화살표도 없어요.
   final ConsentDetail? detail;
+
+  /// 필수 항목인지. 필수를 모두 체크해야 [동의하고 시작하기]가 켜져요.
+  final bool isRequired;
 }
 
 const serviceTermsDetail = ConsentDetail(
@@ -123,5 +127,22 @@ const privacyAbroadDetail = ConsentDetail(
   notes: [
     consentRefusalNote,
     '국내 처리 위탁(AWS, 카카오, 네이버, 기상청)은 개인정보 처리방침에서 확인할 수 있어요.',
+  ],
+);
+
+/// AI 사진 분석 동의 (선택). 내용은 위 개인정보 국외 이전의 Gemini 항목과 같아요.
+// TODO(design): 디자이너·노션 약관에 선택 동의 문구가 정해지면 맞추기
+const aiPhotoDetail = ConsentDetail(
+  title: 'AI 사진 분석 동의 (선택)',
+  description: '기록 사진을 AI로 분석해서 가구 카테고리와 태그를 추천해 드려요.',
+  rows: [
+    ConsentRow('분석하는 곳', 'Google LLC (Gemini)'),
+    ConsentRow('보내는 항목', '기록 사진, 태그'),
+    ConsentRow('이용 목적', 'AI 카테고리·태그 추천'),
+    ConsentRow(
+      '거부 방법 및 효과',
+      '동의하지 않아도 토글미를 이용할 수 있어요. AI 추천만 쓸 수 없어요. '
+          '설정에서 언제든 켜고 끌 수 있어요.',
+    ),
   ],
 );

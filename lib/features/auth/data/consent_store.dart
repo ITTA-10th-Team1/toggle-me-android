@@ -8,7 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// - 로그인하면 토큰을 저장하기 **전에** 표시를 지워요. 그래서 그 사이 앱이 꺼져도
 ///   다음 실행 때 동의하지 않은 상태로 보여요. (예전 계정의 동의가 남지도 않아요)
 /// - 약관 화면에서 [동의하고 시작하기]를 누르면 표시를 남겨요.
-// TODO(api): 서버가 동의 기록을 주면 이 기기 표시 대신 서버 값으로 확인
+/// 서버에 동의 기능이 생겨서 지금은 ConsentService(consent_service.dart)가 서버 값을 먼저 보고,
+/// 서버 값을 못 받을 때(동의 기능 배포 전, 연결 오류)만 이 표시를 써요.
 class ConsentStore {
   const ConsentStore();
 
@@ -53,12 +54,22 @@ class ConsentStore {
 /// 그래서 예전에 동의만 하고 그만둔 기록으로 가입 화면을 통과할 수 없어요.
 abstract final class SignupConsent {
   static bool _agreed = false;
+  static bool _aiPhoto = false;
 
   static bool get isAgreed => _agreed;
 
-  static void agree() => _agreed = true;
+  /// AI 사진 분석(선택)에도 동의했는지. 가입을 마치면 서버에 같이 저장해요.
+  static bool get aiPhoto => _aiPhoto;
 
-  static void clear() => _agreed = false;
+  static void agree({bool aiPhoto = false}) {
+    _agreed = true;
+    _aiPhoto = aiPhoto;
+  }
+
+  static void clear() {
+    _agreed = false;
+    _aiPhoto = false;
+  }
 
   /// 가입 화면에 들어가기 전 확인: 동의했으면 null(그대로), 아니면 [termsRoute]로 보내요.
   static String? redirectUnlessAgreed(String termsRoute) =>

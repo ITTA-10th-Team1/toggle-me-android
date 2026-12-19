@@ -5,8 +5,9 @@ import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/network/member_api.dart';
 import '../../../core/widgets/app_notice.dart';
-import '../data/consent_terms.dart';
+import '../data/consent_service.dart';
 import '../data/consent_store.dart';
+import '../data/consent_terms.dart';
 import 'terms_detail_screen.dart';
 import 'widgets/primary_button.dart';
 import 'widgets/terms_widgets.dart';
@@ -16,33 +17,73 @@ enum TermsPurpose {
   /// 자체 회원가입: 동의하면 가입 입력 화면으로
   localSignup,
 
-  /// 로그인했는데 아직 프로필 설정 전인 계정 (주로 카카오·구글 첫 로그인).
-  /// 카카오·구글은 서버가 로그인과 동시에 자동 가입시켜서, 가입 전에 물어볼 수 없어요.
-  /// 이미 로그인된 상태라 동의하면 날씨 지역 → 프로필 설정으로, 거부하고 나가면 로그아웃해요.
-  // TODO(api): 서버가 동의 기록을 주면, 이미 동의한 계정(자체 가입 후 프로필 설정을 안 끝낸 경우)은 건너뛰기
+  /// 로그인했는데 서버에 필수 동의가 없는 계정.
+  /// - 카카오·구글 첫 로그인: 서버가 로그인과 동시에 자동 가입시켜서, 가입 전에 물어볼 수 없어요.
+  /// - 동의 기능이 생기기 전에 가입한 회원: 다음 로그인·앱 실행 때 한 번 동의받아요.
+  /// 이미 로그인된 상태라 동의하면 서버에 저장하고 [TermsNext]로, 거부하고 나가면 로그아웃해요.
   afterLogin,
 }
 
+/// 로그인 후 약관 동의를 마치면 갈 곳
+enum TermsNext {
+  /// 가입 마지막 단계(날씨 지역) → 프로필 설정 (카카오·구글 첫 로그인)
+  weather,
+
+  /// 프로필 설정 (가입이 덜 끝난 계정)
+  setup,
+
+  /// 마이홈 (가입을 다 마친 계정)
+  room;
+
+  /// 로그인 후 약관 동의 주소. 동의하면 [next]로 가요.
+  static String termsRoute(TermsNext next) => Uri(
+    path: AppRoutes.termsAgreement,
+    queryParameters: {
+      'after': 'login',
+      if (next != TermsNext.weather) 'next': next.name,
+    },
+  ).toString();
+
+  /// 주소의 next 값을 읽어요. 없거나 모르는 값이면 [weather]
+  static TermsNext parse(String? name) =>
+      TermsNext.values.asNameMap()[name] ?? TermsNext.weather;
+
+  String get route => switch (this) {
+    TermsNext.weather => AppRoutes.weatherRegion,
+    TermsNext.setup => AppRoutes.memberSetup,
+    TermsNext.room => AppRoutes.room,
+  };
+}
+
 /// 약관 동의 (피그마 '약관 동의 · 처음', '약관 동의 · 모두 체크')
-/// - 모든 항목이 필수라서, 전부 체크해야 [동의하고 시작하기]가 켜져요.
+/// - 필수 항목을 모두 체크해야 [동의하고 시작하기]가 켜져요. AI 사진 분석은 선택이에요.
 /// - 항목의 > 를 눌러 상세를 보고 [확인]을 누르면 그 항목이 체크돼요.
-// TODO(api): 동의 기록(항목, 약관 버전, 시각)을 서버에 저장하는 API가 생기면 연결
+/// - 로그인 후 동의는 [동의하고 시작하기]에서 서버에 동의를 저장해요.
+///   (자체 가입은 아직 계정이 없어서, 가입을 마칠 때 저장해요)
 class TermsAgreementScreen extends StatefulWidget {
   const TermsAgreementScreen({
     super.key,
     required this.purpose,
+    this.next = TermsNext.weather,
     this.logout,
     this.consentStore = const ConsentStore(),
+    this.consents,
   });
 
   final TermsPurpose purpose;
+
+  /// 로그인 후 동의를 마치면 갈 곳
+  final TermsNext next;
 
   /// 로그인 후 동의([TermsPurpose.afterLogin])에서 동의하지 않고 나갈 때 부르는 로그아웃.
   /// 테스트에서 바꿔 끼워요. 없으면 실제 로그아웃(memberApi.logout).
   final Future<void> Function()? logout;
 
-  /// '동의함' 표시를 남기는 곳. [동의하고 시작하기]에서 남기고, 로그인 후 동의를 그만두면 지워요.
+  /// 기기의 '동의함' 표시. 로그인 후 동의를 그만두면 지워요.
   final ConsentStore consentStore;
+
+  /// 서버에 동의를 저장하는 곳. 테스트에서 바꿔 끼워요. 없으면 실제 서버
+  final ConsentService? consents;
 
   @override
   State<TermsAgreementScreen> createState() => _TermsAgreementScreenState();
@@ -54,7 +95,17 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
   /// 동의하지 않고 로그아웃하는 중
   bool _leaving = false;
 
+  /// 서버에 동의를 저장하는 중 (두 번 누르지 못하게 해요)
+  bool _saving = false;
+
+  /// 선택 항목까지 모두 체크했는지 (전체 동의하기 표시)
   bool get _allAgreed => _agreed.length == ConsentItem.values.length;
+
+  /// 필수 항목을 모두 체크했는지 ([동의하고 시작하기])
+  bool get _requiredAgreed =>
+      ConsentItem.values.where((i) => i.isRequired).every(_agreed.contains);
+
+  bool get _aiPhoto => _agreed.contains(ConsentItem.aiPhoto);
 
   void _toggleAll() {
     setState(() {
@@ -82,31 +133,36 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
   }
 
   Future<void> _start() async {
-    if (!_allAgreed || _leaving) return;
-    // 자체 가입: 이번 가입 흐름에만 동의를 남겨요. (기기 표시는 가입을 마칠 때 남겨요)
+    if (!_requiredAgreed || _leaving || _saving) return;
+    // 자체 가입: 아직 계정이 없어요. 이번 가입 흐름에만 동의를 남기고, 가입을 마칠 때 서버에 저장해요.
     if (widget.purpose == TermsPurpose.localSignup) {
-      SignupConsent.agree();
+      SignupConsent.agree(aiPhoto: _aiPhoto);
       context.go(AppRoutes.signup);
       return;
     }
-    // 로그인 후 동의: 동의 표시를 남겨야 회원 설정 경로에 들어갈 수 있어요.
+    // 로그인 후 동의: 서버에 저장해야 기록을 올리고 회원 설정을 할 수 있어요.
+    setState(() => _saving = true);
     try {
-      await widget.consentStore.markAgreed();
+      await (widget.consents ?? consentService).agree(aiPhoto: _aiPhoto);
+    } on MemberApiException catch (e) {
+      if (mounted) showAppNotice(context, e.message);
+      return;
     } catch (_) {
       if (mounted) {
         showAppNotice(context, const ConsentStoreException().toString());
       }
       return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
     if (!mounted) return;
-    // 가입 마지막 단계(날씨 지역)를 거쳐 회원 설정으로 가요.
-    context.go(AppRoutes.weatherRegion);
+    context.go(widget.next.route);
   }
 
   /// 뒤로가기: 로그인 화면으로.
   /// 로그인 후 동의는 이미 로그인된 상태라, 동의하지 않고 나가면 로그아웃도 해요.
   Future<void> _goBack() async {
-    if (_leaving) return;
+    if (_leaving || _saving) return;
     SignupConsent.clear(); // 가입을 그만둬요
     if (widget.purpose == TermsPurpose.afterLogin) {
       setState(() => _leaving = true);
@@ -175,7 +231,10 @@ class _TermsAgreementScreenState extends State<TermsAgreementScreen> {
                 ),
                 child: PrimaryButton(
                   text: '동의하고 시작하기',
-                  onPressed: _allAgreed && !_leaving ? _start : null,
+                  isLoading: _saving,
+                  onPressed: _requiredAgreed && !_leaving && !_saving
+                      ? _start
+                      : null,
                 ),
               ),
             ],
@@ -272,9 +331,13 @@ class _ItemRow extends StatelessWidget {
                     child: Text.rich(
                       TextSpan(
                         children: [
-                          const TextSpan(
-                            text: '(필수) ',
-                            style: TextStyle(color: TermsStyle.accent),
+                          TextSpan(
+                            text: item.isRequired ? '(필수) ' : '(선택) ',
+                            style: TextStyle(
+                              color: item.isRequired
+                                  ? TermsStyle.accent
+                                  : TermsStyle.gray,
+                            ),
                           ),
                           TextSpan(text: item.label),
                         ],
