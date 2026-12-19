@@ -46,7 +46,7 @@ const consentRefusalNote = '동의를 거부할 수 있지만, 거부하면\n토
 
 /// 동의 항목. 모두 필수예요.
 enum ConsentItem {
-  age('만 14세 이상입니다'),
+  age('만 18세 이상입니다'),
   service('서비스 이용약관 동의', detail: serviceTermsDetail),
   privacyCollect('개인정보 수집·이용 동의', detail: privacyCollectDetail),
   privacyAbroad('개인정보 국외 이전 동의', detail: privacyAbroadDetail);
