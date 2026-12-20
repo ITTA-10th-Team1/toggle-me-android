@@ -121,6 +121,7 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   }
 
   /// 상세 화면 진입 시 최신 이미지 URL을 포함한 상세 정보를 조회한다.
+
   Future<void> fetchDetail(int itemId) async {
     final requestId = ++_requestId;
     _recommendationRequestId++;
@@ -132,20 +133,24 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
 
       if (!ref.mounted || requestId != _requestId) return;
 
-      // 동의 여부 조회에 실패하면 AI 기능만 비활성화
-      var aiPhotoConsented = false;
+      // 상세 정보는 동의 여부와 관계없이 먼저 표시
+      state = ItemDetailState(item: item, aiPhotoConsented: false);
 
+      // 동의 상태는 별도로 조회
       try {
         final consentStatus = await ref.read(consentServiceProvider).load();
 
-        aiPhotoConsented = consentStatus?.aiPhotoConsented == true;
+        if (!ref.mounted || requestId != _requestId) return;
+
+        state = state.copyWith(
+          aiPhotoConsented: consentStatus?.aiPhotoConsented == true,
+        );
       } catch (_) {
-        aiPhotoConsented = false;
+        // 동의 조회 실패 시 AI 분석 관련 기능만 비활성화
+        if (!ref.mounted || requestId != _requestId) return;
+
+        state = state.copyWith(aiPhotoConsented: false);
       }
-
-      if (!ref.mounted || requestId != _requestId) return;
-
-      state = ItemDetailState(item: item, aiPhotoConsented: aiPhotoConsented);
     } catch (e) {
       if (!ref.mounted || requestId != _requestId) return;
 

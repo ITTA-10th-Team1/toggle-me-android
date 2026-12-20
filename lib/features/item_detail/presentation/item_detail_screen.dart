@@ -404,18 +404,14 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             const SizedBox(height: 18),
           ],
 
-          if (state.aiPhotoConsented) ...[
-            _buildRecommendationSection(item.furnitureTypeId, item.id, state),
-            const SizedBox(height: 18),
-          ],
+          _buildRecommendationSection(item.furnitureTypeId, item.id, state),
+          const SizedBox(height: 18),
 
           _buildMemoSection(item.memo),
           const SizedBox(height: 18),
 
-          if (state.aiPhotoConsented) ...[
-            _buildTagSection(item.tags),
-            const SizedBox(height: 18),
-          ],
+          _buildTagSection(item.tags),
+          const SizedBox(height: 18),
         ],
       ),
     );
