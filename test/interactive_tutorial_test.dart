@@ -26,6 +26,9 @@ import 'package:toggle_me/features/item_detail/data/item_detail_model.dart';
 import 'package:toggle_me/features/item_detail/presentation/item_detail_screen.dart';
 import 'package:toggle_me/features/item_detail/presentation/providers/item_detail_provider.dart';
 import 'package:toggle_me/features/room/presentation/room_bottom_bar.dart';
+import 'package:toggle_me/features/auth/data/consent_service.dart';
+
+import 'features/auth/fake_consent_service.dart';
 
 class _Picker implements ItemImagePicker {
   @override
@@ -120,10 +123,11 @@ class _Feed extends FeedNotifier {
 
 class _Detail extends ItemDetailNotifier {
   @override
-  ItemDetailState build() => const ItemDetailState();
+  ItemDetailState build() => const ItemDetailState(aiPhotoConsented: true);
   @override
   Future<void> fetchDetail(int itemId) async {
     state = ItemDetailState(
+      aiPhotoConsented: true,
       item: ItemDetailModel(
         id: itemId,
         furnitureTypeId: 2,
@@ -189,7 +193,14 @@ void main() {
   test('box upload bypasses AI, selecting box clears previous tags', () async {
     final repo = _Repo(false);
     final container = ProviderContainer.test(
-      overrides: [itemRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        itemRepositoryProvider.overrideWithValue(repo),
+        consentServiceProvider.overrideWithValue(
+          FakeConsentService(
+            status: const ConsentStatus(missing: [], aiPhotoConsented: true),
+          ),
+        ),
+      ],
     );
     final sub = container.listen(itemUploadProvider, (_, _) {});
     final notifier = container.read(itemUploadProvider.notifier);
@@ -249,6 +260,11 @@ void main() {
         overrides: [
           feedProvider.overrideWith(_Feed.new),
           itemDetailProvider.overrideWith(_Detail.new),
+          consentServiceProvider.overrideWithValue(
+            FakeConsentService(
+              status: const ConsentStatus(missing: [], aiPhotoConsented: true),
+            ),
+          ),
         ],
         child: MaterialApp.router(
           theme: AppTheme.lightTheme,
@@ -284,7 +300,14 @@ void main() {
       ..furnitureCode = 'desk';
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [itemDetailProvider.overrideWith(_Detail.new)],
+        overrides: [
+          itemDetailProvider.overrideWith(_Detail.new),
+          consentServiceProvider.overrideWithValue(
+            FakeConsentService(
+              status: const ConsentStatus(missing: [], aiPhotoConsented: true),
+            ),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: ItemDetailScreen(itemId: 713, tutorial: run),
@@ -466,6 +489,14 @@ void main() {
               (ref) async => {'fridge': 82, 'desk': 103, 'mirror': 71},
             ),
             itemRepositoryProvider.overrideWithValue(repo),
+            consentServiceProvider.overrideWithValue(
+              FakeConsentService(
+                status: const ConsentStatus(
+                  missing: [],
+                  aiPhotoConsented: true,
+                ),
+              ),
+            ),
           ],
           child: MaterialApp.router(
             theme: AppTheme.lightTheme,

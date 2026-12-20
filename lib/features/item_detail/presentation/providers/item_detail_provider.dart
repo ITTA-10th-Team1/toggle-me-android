@@ -6,7 +6,6 @@ import '../../../item/presentation/providers/item_upload_provider.dart';
 import '../../data/item_detail_model.dart';
 import '../../data/item_detail_repository.dart';
 import '../../../item/data/item_recommendation_storage.dart';
-import '../../../item/data/item_repository.dart';
 
 final itemDetailRepositoryProvider = Provider<ItemDetailRepository>((ref) {
   return ItemDetailRepository(ref.watch(apiClientProvider));
@@ -30,6 +29,7 @@ class ItemDetailState {
     this.vanityRecommendations = const [],
     this.isReporting = false,
     this.hasReported = false,
+    this.aiPhotoConsented = false,
   });
 
   final ItemDetailModel? item;
@@ -48,6 +48,7 @@ class ItemDetailState {
   final bool isUpdatingMemo;
   final bool isReporting;
   final bool hasReported;
+  final bool aiPhotoConsented;
 
   ItemDetailState copyWith({
     ItemDetailModel? item,
@@ -69,6 +70,7 @@ class ItemDetailState {
     List<VanityRecommendationModel>? vanityRecommendations,
     bool? isReporting,
     bool? hasReported,
+    bool? aiPhotoConsented,
   }) {
     return ItemDetailState(
       item: clearItem ? null : item ?? this.item,
@@ -92,6 +94,7 @@ class ItemDetailState {
           vanityRecommendations ?? this.vanityRecommendations,
       isReporting: isReporting ?? this.isReporting,
       hasReported: hasReported ?? this.hasReported,
+      aiPhotoConsented: aiPhotoConsented ?? this.aiPhotoConsented,
     );
   }
 }
@@ -119,7 +122,6 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
 
   /// 상세 화면 진입 시 최신 이미지 URL을 포함한 상세 정보를 조회한다.
 
-  /// 상세 화면 진입 시 최신 이미지 URL을 포함한 상세 정보를 조회한다.
   Future<void> fetchDetail(int itemId) async {
     final requestId = ++_requestId;
     _recommendationRequestId++;
@@ -131,27 +133,49 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
 
       if (!ref.mounted || requestId != _requestId) return;
 
-      // API 응답에 포함된 linkUrl은 ItemDetailModel에서 관리
-      state = ItemDetailState(item: item);
+      // 상세 정보는 동의 여부와 관계없이 먼저 표시
+      state = ItemDetailState(item: item, aiPhotoConsented: false);
+
+      // 동의 상태는 별도로 조회
+      try {
+        final consentStatus = await ref.read(consentServiceProvider).load();
+
+        if (!ref.mounted || requestId != _requestId) return;
+
+        state = state.copyWith(
+          aiPhotoConsented: consentStatus?.aiPhotoConsented == true,
+        );
+      } catch (_) {
+        // 동의 조회 실패 시 AI 분석 관련 기능만 비활성화
+        if (!ref.mounted || requestId != _requestId) return;
+
+        state = state.copyWith(aiPhotoConsented: false);
+      }
     } catch (e) {
       if (!ref.mounted || requestId != _requestId) return;
 
-      state = ItemDetailState(errorMessage: requestErrorMessage(e));
+      state = ItemDetailState(
+        errorMessage: requestErrorMessage(e),
+        aiPhotoConsented: false,
+      );
     }
   }
 
   /// 로컬에 저장된 거울 검색어 조회
+
   Future<void> fetchSearchQueries(int itemId) async {
     try {
       final queries = await ItemRecommendationStorage().getSearchQueries(
         itemId,
       );
 
-      if (!ref.mounted || state.item?.id != itemId) return;
+      if (!ref.mounted || state.item?.id != itemId) {
+        return;
+      }
 
       state = state.copyWith(searchQueries: queries);
     } catch (_) {
-      // Browser storage is optional; keep the successfully loaded server data.
+      // 로컬 검색어 조회 실패는 상세 정보 표시와 무관함
     }
   }
 
@@ -248,7 +272,8 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   }) async {
     final analysisId = state.item?.analysisId;
 
-    if (analysisId == null ||
+    if (!state.aiPhotoConsented ||
+        analysisId == null ||
         state.isReporting ||
         state.hasReported ||
         state.isDeleting) {

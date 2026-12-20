@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/member_api.dart';
 import '../../../../core/network/request_error_message.dart';
+import '../../../auth/data/consent_service.dart';
 import '../../../room/data/room_repository.dart';
 import '../../data/item_recommendation_storage.dart';
 import '../../data/item_repository.dart';
@@ -22,16 +23,19 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   return client;
 });
 
+final consentServiceProvider = Provider<ConsentService>((ref) {
+  return consentService;
+});
+
 final itemRepositoryProvider = Provider<ItemRepository>((ref) {
   return ItemRepository(ref.watch(apiClientProvider));
 });
 
-/// Recording is allowed only for a real, visible furniture entry in my room.
-/// In particular, do not invent a desk ID before the server registers it.
 /// 기록 화면에서 사용할 방 Repository
 final recordingRoomRepositoryProvider = Provider<RoomRepository>(
   (ref) => RoomRepository(memberApi),
 );
+
 final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
   (ref) async {
     final repo = ref.watch(recordingRoomRepositoryProvider);
@@ -51,7 +55,6 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
     };
 
     // 상자는 방에 배치하지 않아도 기록할 수 있음.
-    // 서버 가구 목록에 없더라도 기록 목록에는 포함한다.
     availableFurniture['box'] = 4;
 
     return availableFurniture;
@@ -72,12 +75,14 @@ class ItemUploadState {
     this.isReporting = false,
     this.hasReported = false,
     this.isUploading = false,
+    this.isCheckingConsent = false,
     this.isGeneratingTags = false,
     this.isSubmitting = false,
     this.recommendedTags = const [],
     this.recommendedSearchQueries = const [],
     this.selectedTags = const {},
     this.errorMessage,
+    this.aiPhotoConsented = false,
   });
 
   final XFile? selectedImage;
@@ -94,6 +99,8 @@ class ItemUploadState {
   final List<String> recommendedSearchQueries;
   final Set<String> selectedTags;
   final String? errorMessage;
+  final bool aiPhotoConsented;
+  final bool isCheckingConsent;
 
   ItemUploadState copyWith({
     XFile? selectedImage,
@@ -113,6 +120,8 @@ class ItemUploadState {
     bool clearImage = false,
     bool clearImageKey = false,
     bool clearError = false,
+    bool? aiPhotoConsented,
+    bool? isCheckingConsent,
   }) {
     return ItemUploadState(
       selectedImage: clearImage ? null : selectedImage ?? this.selectedImage,
@@ -132,6 +141,8 @@ class ItemUploadState {
           recommendedSearchQueries ?? this.recommendedSearchQueries,
       selectedTags: selectedTags ?? this.selectedTags,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
+      aiPhotoConsented: aiPhotoConsented ?? this.aiPhotoConsented,
+      isCheckingConsent: isCheckingConsent ?? this.isCheckingConsent,
     );
   }
 }
@@ -145,50 +156,24 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
   int _operationId = 0;
   int? savedItemId;
   List<FurnitureCandidate> _candidates = const [];
+
   int? firstAvailable(Iterable<int> available) => _candidates
       .where((c) => available.contains(c.typeId))
       .firstOrNull
       ?.typeId;
 
-  Future<void> selectFurniture(int id, {bool skipAnalysis = false}) async {
-    final key = state.imageKey;
-    if (key == null || state.isSubmitting) return;
-    final op = ++_operationId;
-    final candidate = skipAnalysis
-        ? null
-        : _candidates.where((c) => c.typeId == id).firstOrNull;
-    state = state.copyWith(
-      recommendedTags: candidate?.tags ?? [],
-      recommendedSearchQueries: candidate?.queries ?? [],
-      selectedTags: {},
-      clearError: true,
-      isGeneratingTags: !skipAnalysis && candidate == null,
-    );
-    if (skipAnalysis || candidate != null) return;
+  ItemRepository get _repository => ref.read(itemRepositoryProvider);
+
+  /// AI 사진 분석 동의 여부 확인
+  Future<bool> _hasAiPhotoConsent() async {
     try {
-      final analysis = await _repository.requestAnalysis(key, id);
-      if (!ref.mounted || op != _operationId) return;
-      final result = await _repository.pollAnalysis(
-        analysis,
-        shouldContinue: () => ref.mounted && op == _operationId,
-      );
-      if (!ref.mounted || op != _operationId) return;
-      state = state.copyWith(
-        isGeneratingTags: false,
-        recommendedTags: result.tags,
-        recommendedSearchQueries: result.searchQueries,
-      );
-    } catch (e) {
-      if (ref.mounted && op == _operationId) {
-        state = state.copyWith(
-          isGeneratingTags: false,
-          errorMessage: requestErrorMessage(e),
-        );
-      }
+      final status = await ref.read(consentServiceProvider).load();
+      return status?.aiPhotoConsented == true;
+    } catch (_) {
+      // 동의 상태를 확인할 수 없으면 AI 분석을 실행하지 않음
+      return false;
     }
   }
-
-  ItemRepository get _repository => ref.read(itemRepositoryProvider);
 
   @override
   ItemUploadState build() {
@@ -209,17 +194,18 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
 
     _candidates = const [];
     savedItemId = null;
+
     state = ItemUploadState(selectedImage: image, isUploading: true);
 
     try {
-      // 이미지 바이트 읽기
+      // 1. 이미지 바이트 읽기
       final imageBytes = await image.readAsBytes();
 
       if (!ref.mounted || operationId != _operationId) return;
 
       state = state.copyWith(selectedImageBytes: imageBytes);
 
-      // 1. S3 이미지 업로드
+      // 2. S3 이미지 업로드
       final imageKey = await _repository.uploadImage(imageBytes);
 
       if (!ref.mounted || operationId != _operationId) return;
@@ -227,27 +213,44 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
       state = state.copyWith(
         imageKey: imageKey,
         isUploading: false,
-        isGeneratingTags: !skipAnalysis,
+        isCheckingConsent: true,
+        isGeneratingTags: false,
       );
-      // The image API rejects analysis requests for the box.
-      if (skipAnalysis) return;
 
-      // 2. AI 분석 요청
+      // 3. AI 사진 분석 동의 확인
+      final aiPhotoConsented = await _hasAiPhotoConsent();
+
+      if (!ref.mounted || operationId != _operationId) return;
+
+      state = state.copyWith(
+        aiPhotoConsented: aiPhotoConsented,
+        isCheckingConsent: false,
+      );
+
+      // 상자이거나 AI 사진 분석 미동의라면 분석 요청을 보내지 않음
+      if (skipAnalysis || !aiPhotoConsented) return;
+
+      state = state.copyWith(isGeneratingTags: true);
+
+      // 4. AI 분석 요청
       final analysisId = furnitureTypeId == null
           ? await _repository.suggestFurniture(imageKey)
           : await _repository.requestAnalysis(imageKey, furnitureTypeId);
 
       if (!ref.mounted || operationId != _operationId) return;
 
-      // 3. AI 분석 결과 조회
+      // 5. AI 분석 결과 조회
       final analysisResult = await _repository.pollAnalysis(
         analysisId,
-        shouldContinue: () => operationId == _operationId,
+        shouldContinue: () => ref.mounted && operationId == _operationId,
       );
 
       if (!ref.mounted || operationId != _operationId) return;
 
-      if (furnitureTypeId == null) _candidates = analysisResult.candidates;
+      if (furnitureTypeId == null) {
+        _candidates = analysisResult.candidates;
+      }
+
       state = state.copyWith(
         analysisId: analysisId,
         analysisStatus: analysisResult.status,
@@ -264,6 +267,101 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
 
       state = state.copyWith(
         isUploading: false,
+        isCheckingConsent: false,
+        isGeneratingTags: false,
+        errorMessage: requestErrorMessage(e),
+      );
+    }
+  }
+
+  /// 가구 종류 선택 또는 변경
+
+  /// 가구 종류 선택 또는 변경
+  Future<void> selectFurniture(int id, {bool skipAnalysis = false}) async {
+    final key = state.imageKey;
+
+    if (key == null || state.isSubmitting) return;
+
+    final op = ++_operationId;
+
+    // 상자는 기존처럼 AI 분석을 건너뜀
+    if (skipAnalysis) {
+      state = state.copyWith(
+        recommendedTags: [],
+        recommendedSearchQueries: [],
+        selectedTags: {},
+        isCheckingConsent: false,
+        isGeneratingTags: false,
+        clearError: true,
+      );
+      return;
+    }
+
+    // 가구 변경 즉시 기존 AI 결과 초기화
+    state = state.copyWith(
+      recommendedTags: [],
+      recommendedSearchQueries: [],
+      selectedTags: {},
+      isCheckingConsent: true,
+      isGeneratingTags: false,
+      clearError: true,
+    );
+
+    // 가구 변경 시에도 AI 사진 분석 동의 확인
+    final aiPhotoConsented = await _hasAiPhotoConsent();
+
+    if (!ref.mounted || op != _operationId) return;
+
+    state = state.copyWith(
+      aiPhotoConsented: aiPhotoConsented,
+      isCheckingConsent: false,
+    );
+
+    // 미동의 계정은 분석 요청을 보내지 않음
+    if (!aiPhotoConsented) return;
+
+    // 이미 분석된 가구 종류라면 기존 결과 사용
+    final candidate = _candidates.where((c) => c.typeId == id).firstOrNull;
+
+    if (candidate != null) {
+      state = state.copyWith(
+        recommendedTags: candidate.tags,
+        recommendedSearchQueries: candidate.queries,
+        isGeneratingTags: false,
+      );
+      return;
+    }
+
+    // 새 가구 종류에 대해 AI 분석 실행
+    state = state.copyWith(isGeneratingTags: true);
+
+    try {
+      final analysisId = await _repository.requestAnalysis(key, id);
+
+      if (!ref.mounted || op != _operationId) return;
+
+      final result = await _repository.pollAnalysis(
+        analysisId,
+        shouldContinue: () => ref.mounted && op == _operationId,
+      );
+
+      if (!ref.mounted || op != _operationId) return;
+
+      state = state.copyWith(
+        analysisId: analysisId,
+        analysisStatus: result.status,
+        isGeneratingTags: false,
+        recommendedTags: result.tags,
+        recommendedSearchQueries: result.searchQueries,
+        selectedTags: {},
+        errorMessage: result.status == 'COMPLETED'
+            ? null
+            : 'AI 분석을 완료하지 못했어요. 사진은 그대로 기록할 수 있어요.',
+      );
+    } catch (e) {
+      if (!ref.mounted || op != _operationId) return;
+
+      state = state.copyWith(
         isGeneratingTags: false,
         errorMessage: requestErrorMessage(e),
       );
@@ -275,6 +373,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     if (state.isSubmitting) return;
 
     _operationId++;
+    _candidates = const [];
     state = const ItemUploadState();
   }
 
@@ -301,7 +400,8 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
   }) async {
     final analysisId = state.analysisId;
 
-    if (analysisId == null ||
+    if (!state.aiPhotoConsented ||
+        analysisId == null ||
         state.analysisStatus != 'COMPLETED' ||
         state.isReporting ||
         state.hasReported) {
@@ -341,7 +441,9 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     required String visibility,
     String? linkUrl,
   }) async {
-    if (state.isSubmitting || state.isGeneratingTags) {
+    if (state.isSubmitting ||
+        state.isCheckingConsent ||
+        state.isGeneratingTags) {
       return false;
     }
 
@@ -367,8 +469,10 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
 
       savedItemId = itemId;
 
-      // 거울인 경우 AI 검색어 저장
-      if (ref.mounted && state.recommendedSearchQueries.isNotEmpty) {
+      // AI 사진 분석 동의 계정에 한해 AI 검색어 저장
+      if (ref.mounted &&
+          state.aiPhotoConsented &&
+          state.recommendedSearchQueries.isNotEmpty) {
         try {
           await ref
               .read(itemRecommendationStorageProvider)
@@ -378,7 +482,10 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
         }
       }
 
-      if (ref.mounted) state = const ItemUploadState();
+      if (ref.mounted) {
+        state = const ItemUploadState();
+      }
+
       return true;
     } catch (e) {
       if (ref.mounted) {
@@ -392,6 +499,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     }
   }
 
+  /// 오류 메시지 초기화
   void clearError() {
     state = state.copyWith(clearError: true);
   }
@@ -401,6 +509,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     if (state.isSubmitting) return;
 
     final tag = value.trim().replaceAll(RegExp(r'^#+'), '').trim();
+
     if (tag.isEmpty) return;
 
     final formattedTag = '#$tag';
