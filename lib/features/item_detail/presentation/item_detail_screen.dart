@@ -39,8 +39,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
   void _expandTutorialRecord() {
     if (_isRecommendationExpanded) return;
+
     setState(() => _isRecommendationExpanded = true);
-    if (_fridge) {
+
+    final aiPhotoConsented = ref.read(itemDetailProvider).aiPhotoConsented;
+
+    if (_fridge && aiPhotoConsented) {
       ref.read(itemDetailProvider.notifier).fetchRecommendations(widget.itemId);
     }
   }
@@ -48,7 +52,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   CoachStep? _coach(ItemDetailState state) {
     final item = state.item;
     if (widget.tutorial == null || item == null) return null;
-    if (!_hasRecommendations) {
+
+    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
+
+    if (!showAiRecommendations) {
       if (!_isRecommendationExpanded) {
         return CoachStep(
           10,
@@ -308,6 +315,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     final item = state.item!;
 
+    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
+
     if (widget.tutorial != null) {
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
@@ -329,11 +338,11 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             ),
             const SizedBox(height: 12),
             KeyedSubtree(
-              key: _hasRecommendations ? null : _recommendation,
+              key: showAiRecommendations ? null : _recommendation,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!_hasRecommendations)
+                  if (!showAiRecommendations)
                     InkWell(
                       onTap: () => setState(
                         () => _isRecommendationExpanded =
@@ -341,7 +350,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                       ),
                       child: _guidedHeader(null),
                     ),
-                  if (_hasRecommendations || _isRecommendationExpanded) ...[
+                  if (showAiRecommendations || _isRecommendationExpanded) ...[
                     const Text('메모', style: AppTextStyles.head3),
                     const SizedBox(height: 8),
                     Container(
@@ -357,7 +366,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                         style: AppTextStyles.body2,
                       ),
                     ),
-                    if (item.tags.isNotEmpty)
+                    if (state.aiPhotoConsented && item.tags.isNotEmpty)
                       Text(
                         item.tags
                             .map((tag) => tag.startsWith('#') ? tag : '#$tag')
@@ -368,7 +377,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 ],
               ),
             ),
-            if (_hasRecommendations) ...[
+            if (showAiRecommendations) ...[
               const SizedBox(height: 24),
               SizeChangedLayoutNotifier(
                 child: KeyedSubtree(
@@ -397,12 +406,18 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             const SizedBox(height: 18),
           ],
 
-          _buildRecommendationSection(item.furnitureTypeId, item.id, state),
-          const SizedBox(height: 18),
+          if (state.aiPhotoConsented) ...[
+            _buildRecommendationSection(item.furnitureTypeId, item.id, state),
+            const SizedBox(height: 18),
+          ],
+
           _buildMemoSection(item.memo),
           const SizedBox(height: 18),
-          _buildTagSection(item.tags),
-          const SizedBox(height: 18),
+
+          if (state.aiPhotoConsented) ...[
+            _buildTagSection(item.tags),
+            const SizedBox(height: 18),
+          ],
         ],
       ),
     );
@@ -419,7 +434,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 imageUrl,
                 width: double.infinity,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _imagePlaceholder(),
+                errorBuilder: (_, _, _) => _imagePlaceholder(),
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
                   return _imagePlaceholder(
@@ -752,9 +767,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     final detailState = ref.read(itemDetailProvider);
     final item = detailState.item;
 
-    // AI 분석 결과가 없는 기록은 신고할 수 없음
-    if (item?.analysisId == null) {
-      showAppNotice(context, '신고할 수 있는 AI 분석 결과가 없어요.');
+    if (!detailState.aiPhotoConsented || item?.analysisId == null) {
       return;
     }
 
@@ -1410,10 +1423,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             aspectRatio: 108.66 / 144.876,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(15),
-              child: item.imageUrl == null || item.imageUrl!.isEmpty
+              child: item.imageUrl.isEmpty
                   ? _imagePlaceholder()
                   : Image.network(
-                      item.imageUrl!,
+                      item.imageUrl,
                       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => _imagePlaceholder(),

@@ -998,14 +998,17 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   }
 
   Widget _buildTagSection(ItemUploadState state) {
+    final aiConsented = state.aiPhotoConsented;
+
     return Column(
       key: _tags,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Expanded(child: _sectionTitle('AI가 추천하는 태그')),
-            if (state.analysisId != null &&
+            Expanded(child: _sectionTitle(aiConsented ? 'AI가 추천하는 태그' : '태그')),
+            if (aiConsented &&
+                state.analysisId != null &&
                 state.analysisStatus == 'COMPLETED' &&
                 !state.hasReported)
               GestureDetector(
@@ -1042,66 +1045,80 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: state.recommendedTags.isEmpty
-              ? List.generate(
-                  3,
-                  (_) => FilterChip(
-                    label: const Text('#'),
-                    selected: false,
-                    showCheckmark: false,
-                    onSelected: null,
-                    backgroundColor: AppColors.darkIvory,
-                    disabledColor: AppColors.darkIvory,
-                    selectedColor: AppColors.uploadBackground,
-                    shape: const StadiumBorder(),
-                    side: BorderSide.none,
-                    labelStyle: const TextStyle(
-                      fontFamily: 'Pretendard',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      height: 20 / 16,
-                      letterSpacing: -0.4,
-                      color: Color(0xFF4B4540),
-                    ),
-                  ),
-                )
-              : state.recommendedTags.map((tag) {
-                  final selected = state.selectedTags.contains(tag);
 
-                  return FilterChip(
-                    label: Text(tag),
-                    selected: selected,
-                    showCheckmark: false,
-                    backgroundColor: AppColors.darkIvory,
-                    selectedColor: AppColors.uploadBackground,
-                    shape: const StadiumBorder(),
-                    side: BorderSide(
-                      color: selected
-                          ? AppColors.roomAccent
-                          : Colors.transparent,
-                      width: 1,
+        // AI 사진 분석 미동의 계정
+        if (!aiConsented && state.imageKey != null)
+          const Text(
+            'AI 사진 분석에 동의하지 않아 태그 추천을 건너뛰었어요.',
+            style: TextStyle(
+              fontFamily: 'Pretendard',
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: AppColors.textSecondary,
+            ),
+          )
+        // 사진 업로드 전 또는 동의 계정의 태그 표시
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: state.recommendedTags.isEmpty
+                ? List.generate(
+                    3,
+                    (_) => FilterChip(
+                      label: const Text('#'),
+                      selected: false,
+                      showCheckmark: false,
+                      onSelected: null,
+                      backgroundColor: AppColors.darkIvory,
+                      disabledColor: AppColors.darkIvory,
+                      selectedColor: AppColors.uploadBackground,
+                      shape: const StadiumBorder(),
+                      side: BorderSide.none,
+                      labelStyle: const TextStyle(
+                        fontFamily: 'Pretendard',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
+                        height: 20 / 16,
+                        letterSpacing: -0.4,
+                        color: Color(0xFF4B4540),
+                      ),
                     ),
-                    labelStyle: const TextStyle(
-                      fontFamily: 'Pretendard',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      height: 20 / 16,
-                      letterSpacing: -0.4,
-                      color: Color(0xFF4B4540),
-                    ),
-                    onSelected: state.isSubmitting
-                        ? null
-                        : (_) {
-                            ref
-                                .read(itemUploadProvider.notifier)
-                                .toggleTag(tag);
-                          },
-                  );
-                }).toList(),
-        ),
+                  )
+                : state.recommendedTags.map((tag) {
+                    final selected = state.selectedTags.contains(tag);
+
+                    return FilterChip(
+                      label: Text(tag),
+                      selected: selected,
+                      showCheckmark: false,
+                      backgroundColor: AppColors.darkIvory,
+                      selectedColor: AppColors.uploadBackground,
+                      shape: const StadiumBorder(),
+                      side: BorderSide(
+                        color: selected
+                            ? AppColors.roomAccent
+                            : Colors.transparent,
+                        width: 1,
+                      ),
+                      labelStyle: const TextStyle(
+                        fontFamily: 'Pretendard',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
+                        height: 20 / 16,
+                        letterSpacing: -0.4,
+                        color: Color(0xFF4B4540),
+                      ),
+                      onSelected: state.isSubmitting
+                          ? null
+                          : (_) {
+                              ref
+                                  .read(itemUploadProvider.notifier)
+                                  .toggleTag(tag);
+                            },
+                    );
+                  }).toList(),
+          ),
       ],
     );
   }
