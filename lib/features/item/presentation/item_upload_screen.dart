@@ -61,7 +61,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   CoachStep? _coach(ItemUploadState state) {
     if (!guided) return null;
-    final busy = state.isUploading || state.isGeneratingTags;
+    final busy =
+        state.isUploading || state.isCheckingConsent || state.isGeneratingTags;
     final count = state.selectedTags.length;
     final name = _recommended == null ? null : _categories[_recommended!].name;
     final particle = name == '책상' || name == '거울' ? '을' : '를';
@@ -372,7 +373,15 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
 
   Future<void> _handleSubmit() async {
     final uploadState = ref.read(itemUploadProvider);
-    if (uploadState.isSubmitting || (guided && _step != 7)) return;
+
+    if (uploadState.isSubmitting ||
+        uploadState.isCheckingConsent ||
+        uploadState.isUploading ||
+        uploadState.isGeneratingTags ||
+        (guided && _step != 7)) {
+      return;
+    }
+
     final furnitureTypeId = _selectedFurnitureTypeId;
 
     if (furnitureTypeId == null) {
@@ -1168,6 +1177,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                 onPressed:
                     state.isSubmitting ||
                         state.isUploading ||
+                        state.isCheckingConsent ||
                         state.isGeneratingTags
                     ? null
                     : _handleSubmit,
