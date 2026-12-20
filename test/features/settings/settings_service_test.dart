@@ -132,6 +132,22 @@ void main() {
       expect(account.isGuest, isFalse);
     });
 
+    test('프로필 사진 주소도 같이 읽는다 (없으면 null)', () async {
+      adapter = _Adapter(
+        (_) => (
+          200,
+          {'nickname': '토글이', 'profileImageUrl': 'https://cdn.test/p.jpg'},
+        ),
+      );
+      expect(
+        (await service().load()).profileImageUrl,
+        'https://cdn.test/p.jpg',
+      );
+
+      adapter = _Adapter((_) => (200, {'nickname': '토글이'}));
+      expect((await service().load()).profileImageUrl, isNull);
+    });
+
     test('회원 번호도 같이 읽는다 (날씨 지역 저장용)', () async {
       adapter = _Adapter((_) => (200, {'memberId': 7, 'nickname': '토글이'}));
 

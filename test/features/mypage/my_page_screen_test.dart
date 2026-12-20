@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
 import 'package:toggle_me/features/mypage/data/models/my_page_data.dart';
+import 'package:toggle_me/features/mypage/data/models/my_profile.dart';
 import 'package:toggle_me/features/mypage/data/my_page_service.dart';
 import 'package:toggle_me/features/mypage/presentation/hashtag_cloud_screen.dart';
 import 'package:toggle_me/features/mypage/presentation/my_page_screen.dart';
@@ -27,8 +28,9 @@ class _FakeMyPageService implements MyPageService {
   }
 }
 
-MyPageData _data({int tagCount = 12}) => MyPageData(
+MyPageData _data({int tagCount = 12, String? profileImageUrl}) => MyPageData(
   nickname: '토글이',
+  profileImageUrl: profileImageUrl,
   tags: [for (var i = 0; i < tagCount; i++) TagCount('태그$i', tagCount - i)],
   categories: const [
     FurnitureRecordCount(label: '냉장고', count: 12, furnitureTypeId: 2),
@@ -85,7 +87,7 @@ void main() {
         GoRoute(
           path: AppRoutes.mypageProfile,
           builder: (context, state) => ProfileEditScreen(
-            initialNickname: state.extra as String?,
+            initialProfile: state.extra as MyProfile?,
             service: profileService,
           ),
         ),
@@ -167,6 +169,28 @@ void main() {
       expect(profile.savedNicknames, ['토글러']);
       expect(find.text('마이페이지'), findsOneWidget);
       expect(service.loadCount, 2);
+    });
+
+    testWidgets('프로필 사진이 있으면 카드에 보여주고, 편집 화면에도 넘겨준다', (tester) async {
+      const url = 'https://example.test/profile/me.jpg';
+      Finder photo() => find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is NetworkImage &&
+            (w.image as NetworkImage).url == url,
+      );
+      await openMyPage(tester, _FakeMyPageService(_data(profileImageUrl: url)));
+      expect(photo(), findsOneWidget);
+
+      await tester.tap(find.text('편집'));
+      await tester.pumpAndSettle();
+      expect(find.text('프로필 편집'), findsOneWidget);
+      expect(photo(), findsOneWidget);
+    });
+
+    testWidgets('프로필 사진이 없으면 기본 이미지를 보여준다', (tester) async {
+      await openMyPage(tester, _FakeMyPageService(_data()));
+      expect(find.byType(Image), findsNothing);
     });
 
     testWidgets('가구 칸을 누르면 그 가구의 모아보기로 이동한다', (tester) async {
