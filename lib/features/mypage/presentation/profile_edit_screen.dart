@@ -114,11 +114,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool get _nicknameChanged => _nickname != _savedNickname;
   bool get _photoChanged => _newPhoto != null || _resetPhoto;
 
-  bool get _canSave =>
-      !_saving && _nicknameValid && (_nicknameChanged || _photoChanged);
+  /// 닉네임 규칙은 닉네임을 바꿀 때만 검사해요. (PR #30 리뷰)
+  /// 예전 규칙이나 카카오 닉네임으로 가입해 지금 규칙(2~10자)에 안 맞는 계정도
+  /// 사진만 바꾸거나 지울 수 있어야 해요. 서버는 닉네임을 30자까지 받아요.
+  bool get _nicknameOk => !_nicknameChanged || _nicknameValid;
 
-  /// 입력칸을 벗어났는데 규칙에 안 맞으면 안내해요. (입력 중에는 아래 안내 문구만)
-  String? get _nicknameError => !_nicknameValid && !_nicknameFocus.hasFocus
+  bool get _canSave =>
+      !_saving && _nicknameOk && (_nicknameChanged || _photoChanged);
+
+  /// 바꾼 닉네임이 규칙에 안 맞고 입력칸을 벗어났으면 안내해요. (입력 중에는 아래 안내 문구만)
+  String? get _nicknameError => !_nicknameOk && !_nicknameFocus.hasFocus
       ? '${NicknameRule.guide}로 입력해 주세요.'
       : null;
 

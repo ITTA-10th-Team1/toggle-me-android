@@ -256,6 +256,30 @@ void main() {
       expect(find.text('MYPAGE true'), findsOneWidget);
     });
 
+    testWidgets('지금 닉네임이 규칙에 안 맞아도 사진만 바꿔 저장할 수 있다', (tester) async {
+      // 지금 규칙(2~10자)보다 긴 닉네임. 서버는 30자까지 받아요.
+      const longNickname = '열글자보다훨씬긴예전닉네임';
+      final service = await openScreen(
+        tester,
+        initialProfile: const MyProfile(nickname: longNickname),
+        pickPhoto: () async => _photo,
+      );
+      await tester.pump();
+
+      // 닉네임을 바꾸지 않았으니 오류 안내도 없어요.
+      expect(find.textContaining('로 입력해 주세요.'), findsNothing);
+      expect(saveButton(tester).onPressed, isNull);
+
+      await choose(tester, '앨범에서 선택');
+      expect(saveButton(tester).onPressed, isNotNull);
+
+      await tapSave(tester);
+
+      expect(service.savedPhotos, [_photo]);
+      expect(service.savedNicknames, isEmpty);
+      expect(find.text('MYPAGE true'), findsOneWidget);
+    });
+
     testWidgets('저장된 사진을 처음에 보여준다', (tester) async {
       await openScreen(
         tester,
