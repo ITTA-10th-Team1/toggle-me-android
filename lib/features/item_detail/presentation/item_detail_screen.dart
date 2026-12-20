@@ -42,9 +42,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     setState(() => _isRecommendationExpanded = true);
 
-    final aiPhotoConsented = ref.read(itemDetailProvider).aiPhotoConsented;
-
-    if (_fridge && aiPhotoConsented) {
+    if (_fridge) {
       ref.read(itemDetailProvider.notifier).fetchRecommendations(widget.itemId);
     }
   }
@@ -53,7 +51,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     final item = state.item;
     if (widget.tutorial == null || item == null) return null;
 
-    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
+    final showAiRecommendations = _hasRecommendations;
 
     if (!showAiRecommendations) {
       if (!_isRecommendationExpanded) {
@@ -315,7 +313,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     final item = state.item!;
 
-    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
+    final showAiRecommendations = _hasRecommendations;
 
     if (widget.tutorial != null) {
       return SingleChildScrollView(
@@ -366,7 +364,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                         style: AppTextStyles.body2,
                       ),
                     ),
-                    if (state.aiPhotoConsented && item.tags.isNotEmpty)
+                    if (item.tags.isNotEmpty)
                       Text(
                         item.tags
                             .map((tag) => tag.startsWith('#') ? tag : '#$tag')
