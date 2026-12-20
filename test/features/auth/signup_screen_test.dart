@@ -471,6 +471,34 @@ void main() {
       expect(find.text('weather-region-target'), findsOneWidget);
     });
 
+    testWidgets('가입 응답 뒤 동의를 저장하는 동안에도 나갈 수 없다 (PR #32 리뷰)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final consents = FakeConsentService()..gate = Completer<void>();
+      await _pumpSignup(
+        tester,
+        FakeSignupService(delay: Duration.zero),
+        consents: consents,
+      );
+      await _enterNickname(tester);
+      await _fillAccount(tester);
+
+      await tester.tap(find.text('가입 완료하기'));
+      await _waitForService(tester);
+      expect(consents.agreeCalls, hasLength(1)); // 동의 저장 중
+
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pump();
+      expect(find.text('가입을 처리하고 있어요. 잠시만 기다려 주세요.'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('login-target'), findsNothing);
+
+      // 저장이 끝나면 원래대로 가입 마지막 단계(날씨 지역)로 가요.
+      consents.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('weather-region-target'), findsOneWidget);
+    });
+
     testWidgets('가입이 실패하면 다시 뒤로 갈 수 있다', (tester) async {
       final service = _ScriptedService(
         signupError: const AuthException(

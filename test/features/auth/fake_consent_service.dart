@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:toggle_me/features/auth/data/consent_service.dart';
 import 'package:toggle_me/features/auth/data/consent_store.dart';
 
@@ -10,6 +12,9 @@ class FakeConsentService implements ConsentService {
 
   /// 넣으면 [agree]·[setAiPhoto]가 이 오류를 던져요.
   Object? error;
+
+  /// 넣으면 [agree]가 이게 끝날 때까지 기다려요. (저장 중 상태 테스트)
+  Completer<void>? gate;
 
   /// [agree]에 넘어온 AI 사진 분석 동의 여부
   final agreeCalls = <bool>[];
@@ -24,6 +29,7 @@ class FakeConsentService implements ConsentService {
   @override
   Future<void> agree({required bool aiPhoto}) async {
     agreeCalls.add(aiPhoto);
+    await gate?.future;
     final error = this.error;
     if (error != null) throw error;
   }
