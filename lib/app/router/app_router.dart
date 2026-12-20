@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_notice.dart';
 import '../../core/widgets/dev_placeholder_screen.dart';
+import '../../features/auth/data/consent_service.dart';
 import '../../features/auth/data/consent_store.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
@@ -55,21 +56,8 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.login,
       builder: (context, state) => LoginScreen(
         onAuthenticated: (response) async {
-          // 가구 선택 단계(FURNITURE)는 프로필 설정을 이미 마친 계정이라 동의한 것으로 봐요.
-          // 표시를 못 남겨도 회원 설정에서 약관 화면으로 한 번 더 갈 뿐이에요.
-          if (response.onboardingStep == OnboardingStep.furniture) {
-            try {
-              await const ConsentStore().markAgreed();
-            } catch (_) {}
-          }
-          if (!context.mounted) return;
-          context.go(switch (response.onboardingStep) {
-            OnboardingStep.done => AppRoutes.room,
-            // 카카오·구글 첫 로그인은 서버가 자동 가입시켜요. 프로필 설정 전에 약관 동의를 받아요.
-            // (자체 계정은 가입 전에 이미 동의했어요)
-            OnboardingStep.profile => AppRoutes.loginTermsAgreement,
-            _ => AppRoutes.memberSetup,
-          });
+          final next = await _routeAfterLogin(response.onboardingStep);
+          if (context.mounted) context.go(next);
         },
       ),
     ),
@@ -78,9 +66,8 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.memberSetup,
       // 온보딩·메인 방 화면은 가입이 덜 끝난 계정을 바로 여기로 보내요.
       // 동의 표시가 없거나 확인할 수 없으면 약관 화면으로 보내요. (앱 재실행·웹 뒤로가기로 건너뛰기 방지)
-      redirect: (context, state) => const ConsentStore().redirectUnlessAgreed(
-        AppRoutes.loginTermsAgreement,
-      ),
+      redirect: (context, state) =>
+          consentService.redirectUnlessAgreed(AppRoutes.loginTermsAgreement),
       builder: (context, state) => const MemberSetupScreen(autoStart: true),
     ),
 
@@ -90,6 +77,7 @@ final GoRouter appRouter = GoRouter(
         purpose: state.uri.queryParameters['after'] == 'login'
             ? TermsPurpose.afterLogin
             : TermsPurpose.localSignup,
+        next: TermsNext.parse(state.uri.queryParameters['next']),
       ),
     ),
 
@@ -339,3 +327,32 @@ Widget _invalidLink(BuildContext context) => Scaffold(
     ),
   ),
 );
+
+/// 로그인을 마친 뒤 갈 곳
+/// - 서버에 필수 동의가 없으면 약관 화면 먼저 (동의하면 원래 갈 곳으로)
+/// - 동의를 다 했으면: 다 끝난 계정 → 마이홈, 프로필 전 → 날씨 지역, 그 밖 → 회원 설정
+Future<String> _routeAfterLogin(OnboardingStep step) async {
+  final next = switch (step) {
+    OnboardingStep.done => TermsNext.room,
+    OnboardingStep.profile => TermsNext.weather,
+    _ => TermsNext.setup,
+  };
+  ConsentStatus? status;
+  try {
+    status = await consentService.load();
+  } catch (_) {}
+  if (status != null) {
+    return status.hasMissing ? TermsNext.termsRoute(next) : next.route;
+  }
+  // 서버 값을 못 받으면(동의 기능 배포 전, 연결 오류) 예전처럼 정해요.
+  // 가구 선택 단계(FURNITURE)는 프로필 설정을 이미 마친 계정이라 동의한 것으로 봐요.
+  if (step == OnboardingStep.furniture) {
+    try {
+      await const ConsentStore().markAgreed();
+    } catch (_) {}
+  }
+  // 카카오·구글 첫 로그인은 서버가 자동 가입시켜요. 프로필 설정 전에 약관 동의를 받아요.
+  return step == OnboardingStep.profile
+      ? AppRoutes.loginTermsAgreement
+      : next.route;
+}

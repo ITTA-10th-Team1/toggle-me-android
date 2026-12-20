@@ -7,6 +7,7 @@ class SettingsAccount {
     this.loginMethod,
     this.memberId,
     this.profileImageUrl,
+    this.aiPhotoConsented,
   }) : isGuest = false;
 
   const SettingsAccount.guest()
@@ -14,6 +15,7 @@ class SettingsAccount {
       loginMethod = null,
       memberId = null,
       profileImageUrl = null,
+      aiPhotoConsented = null,
       isGuest = true;
 
   /// 프로필 카드에 보여줄 이름. 비회원은 '비회원'
@@ -29,6 +31,9 @@ class SettingsAccount {
 
   /// 프로필 사진 주소. 사진이 없거나 비회원이면 null (기본 이미지)
   final String? profileImageUrl;
+
+  /// AI 사진 분석에 동의했는지. 비회원이거나 서버에 동의 기능이 없으면 null (스위치를 숨겨요)
+  final bool? aiPhotoConsented;
 
   /// 비밀번호 변경은 아이디·비밀번호로 가입한 계정만 할 수 있어요.
   bool get canChangePassword => loginMethod == LoginMethod.local;

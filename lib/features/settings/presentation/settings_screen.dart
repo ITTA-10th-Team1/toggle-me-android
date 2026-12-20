@@ -50,6 +50,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 날씨 지역을 저장하는 중이면 true. 스위치를 잠가요.
   bool _weatherSaving = false;
 
+  /// AI 사진 분석 동의. null이면 스위치를 숨겨요. (비회원, 동의 기능 없는 서버)
+  bool? _aiPhoto;
+
+  /// AI 사진 분석 동의를 저장하는 중이면 true. 스위치를 잠가요.
+  bool _aiPhotoSaving = false;
+
   @override
   void initState() {
     super.initState();
@@ -66,7 +72,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final account = await _service.load();
       if (!mounted) return;
-      setState(() => _account = account);
+      setState(() {
+        _account = account;
+        _aiPhoto = account.aiPhotoConsented;
+      });
       _loadWeatherRegion(account);
     } on SettingsLoginRequiredException {
       if (!mounted) return;
@@ -119,6 +128,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) showAppNotice(context, e.message);
     } finally {
       if (mounted) setState(() => _weatherSaving = false);
+    }
+  }
+
+  /// AI 사진 분석 동의 켜고 끄기. 끄면 기록할 때 AI 추천을 쓸 수 없어요.
+  Future<void> _toggleAiPhoto(bool agreed) async {
+    setState(() => _aiPhotoSaving = true);
+    try {
+      await _service.setAiPhotoConsent(agreed);
+      if (mounted) setState(() => _aiPhoto = agreed);
+    } on SettingsException catch (e) {
+      if (mounted) showAppNotice(context, e.message);
+    } finally {
+      if (mounted) setState(() => _aiPhotoSaving = false);
     }
   }
 
@@ -287,6 +309,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? null
                   : (on) => _toggleWeather(account, on),
             ),
+            if (_aiPhoto case final aiPhoto?)
+              SettingsSwitchTile(
+                title: 'AI 사진 분석',
+                subtitle: '기록 사진으로 카테고리·태그를 추천해요',
+                value: aiPhoto,
+                onChanged: _aiPhotoSaving ? null : _toggleAiPhoto,
+              ),
           ],
         ),
         const SettingsSectionLabel('계정'),

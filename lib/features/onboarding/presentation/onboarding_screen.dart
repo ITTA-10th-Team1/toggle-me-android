@@ -9,6 +9,8 @@ import '../../../app/theme/app_text_styles.dart';
 import '../../../app/theme/app_gradients.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/network/member_api.dart';
+import '../../auth/data/consent_service.dart';
+import '../../auth/presentation/terms_agreement_screen.dart';
 import '../../room/data/room_repository.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -47,9 +49,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         return;
       }
       _redirecting = true;
-      context.go(
-        me['onboardingStep'] == 'DONE' ? AppRoutes.room : AppRoutes.memberSetup,
-      );
+      final done = me['onboardingStep'] == 'DONE';
+      // 가입을 마친 회원도 필수 동의가 서버에 없으면 약관 동의부터 받아요. (동의 기능 이전 가입자)
+      // 가입이 덜 끝난 계정은 회원 설정 경로가 확인해요.
+      if (done && ConsentStatus.fromMe(me)?.hasMissing == true) {
+        context.go(TermsNext.termsRoute(TermsNext.room));
+        return;
+      }
+      context.go(done ? AppRoutes.room : AppRoutes.memberSetup);
     } catch (_) {
       // Offline sessions can retry through login; never erase stored room data.
     } finally {

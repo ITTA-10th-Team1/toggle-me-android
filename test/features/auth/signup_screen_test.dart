@@ -17,6 +17,8 @@ import 'package:toggle_me/features/auth/presentation/widgets/signup_fields.dart'
 import 'package:toggle_me/features/auth/presentation/widgets/signup_form.dart';
 import 'package:toggle_me/features/auth/presentation/widgets/signup_style.dart';
 
+import 'fake_consent_service.dart';
+
 /// 가짜 서비스를 그대로 쓰되, 기다림 없이 바로 답하고 가입 요청을 기록해요.
 class _RecordingService extends FakeSignupService {
   _RecordingService() : super(delay: Duration.zero);
@@ -53,7 +55,11 @@ class _ScriptedService extends FakeSignupService {
 }
 
 /// 화면 전체가 스크롤 없이 보이도록 세로로 긴 화면에서 회원가입 화면을 띄워요.
-Future<void> _pumpSignup(WidgetTester tester, SignupService service) async {
+Future<void> _pumpSignup(
+  WidgetTester tester,
+  SignupService service, {
+  FakeConsentService? consents,
+}) async {
   tester.view.physicalSize = const Size(412, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -63,7 +69,10 @@ Future<void> _pumpSignup(WidgetTester tester, SignupService service) async {
     routes: [
       GoRoute(
         path: AppRoutes.signup,
-        builder: (_, _) => SignupScreen(service: service),
+        builder: (_, _) => SignupScreen(
+          service: service,
+          consents: consents ?? FakeConsentService(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.login,
@@ -395,9 +404,10 @@ void main() {
 
     testWidgets('모두 마치면 [가입 완료하기] → 가입 요청 → 날씨 지역(가입 마지막 단계)', (tester) async {
       SharedPreferences.setMockInitialValues({});
-      SignupConsent.agree();
+      SignupConsent.agree(aiPhoto: true);
       final service = _RecordingService();
-      await _pumpSignup(tester, service);
+      final consents = FakeConsentService();
+      await _pumpSignup(tester, service, consents: consents);
       await _enterNickname(tester);
 
       await tester.enterText(_field(1), 'hello1');
@@ -429,9 +439,10 @@ void main() {
       expect(request.emailVerificationToken, 'fake-verification-token');
       // 가입하면 바로 로그인 상태 → 다시 로그인하지 않고 가입 마지막 단계(날씨 지역)로 가요.
       expect(find.text('weather-region-target'), findsOneWidget);
-      // 가입한 계정은 동의한 계정: 회원 설정용 표시를 남기고, 가입 중 동의는 끝내요.
-      expect(await const ConsentStore().isAgreed(), isTrue);
+      // 가입하면 로그인된 상태라, 약관 화면에서 받은 동의(AI 포함)를 서버에 저장하고 가입 중 동의는 끝내요.
+      expect(consents.agreeCalls, [true]);
       expect(SignupConsent.isAgreed, isFalse);
+      expect(SignupConsent.aiPhoto, isFalse);
     });
   });
 
@@ -456,6 +467,34 @@ void main() {
 
       // 응답이 오면 원래대로 가입 마지막 단계(날씨 지역)로 가요.
       service.response.complete(FakeSignupService.fakeResponse);
+      await tester.pumpAndSettle();
+      expect(find.text('weather-region-target'), findsOneWidget);
+    });
+
+    testWidgets('가입 응답 뒤 동의를 저장하는 동안에도 나갈 수 없다 (PR #32 리뷰)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final consents = FakeConsentService()..gate = Completer<void>();
+      await _pumpSignup(
+        tester,
+        FakeSignupService(delay: Duration.zero),
+        consents: consents,
+      );
+      await _enterNickname(tester);
+      await _fillAccount(tester);
+
+      await tester.tap(find.text('가입 완료하기'));
+      await _waitForService(tester);
+      expect(consents.agreeCalls, hasLength(1)); // 동의 저장 중
+
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pump();
+      expect(find.text('가입을 처리하고 있어요. 잠시만 기다려 주세요.'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('login-target'), findsNothing);
+
+      // 저장이 끝나면 원래대로 가입 마지막 단계(날씨 지역)로 가요.
+      consents.gate!.complete();
       await tester.pumpAndSettle();
       expect(find.text('weather-region-target'), findsOneWidget);
     });
