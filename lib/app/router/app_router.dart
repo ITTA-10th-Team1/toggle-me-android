@@ -25,6 +25,7 @@ import '../../features/social/presentation/widgets/share_taste_dialog.dart';
 import '../../features/feed/presentation/feed_screen.dart';
 import '../../features/item_detail/presentation/item_detail_screen.dart';
 import '../../features/mypage/data/models/my_page_data.dart';
+import '../../features/mypage/data/models/my_profile.dart';
 import '../../features/mypage/presentation/hashtag_cloud_screen.dart';
 import '../../features/mypage/presentation/my_page_screen.dart';
 import '../../features/mypage/presentation/profile_edit_screen.dart';
@@ -249,10 +250,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.mypageProfile,
       builder: (context, state) {
-        // 마이페이지에서 지금 닉네임을 넘겨받아요. 없으면 화면이 직접 불러와요.
+        // 마이페이지에서 지금 닉네임·사진을 넘겨받아요. 없으면 화면이 직접 불러와요.
         final extra = state.extra;
         return ProfileEditScreen(
-          initialNickname: extra is String ? extra : null,
+          initialProfile: extra is MyProfile ? extra : null,
         );
       },
     ),

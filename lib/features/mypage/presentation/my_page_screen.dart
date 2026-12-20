@@ -6,10 +6,12 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
 import '../../guide/presentation/usage_guide_screen.dart';
 import '../data/models/my_page_data.dart';
+import '../data/models/my_profile.dart';
 import '../data/my_page_service.dart';
 import 'widgets/my_page_message.dart';
 import 'widgets/my_page_style.dart';
 import 'widgets/my_page_top_bar.dart';
+import 'widgets/profile_photo.dart';
 
 /// 마이페이지: 메인 홈 왼쪽 위 프로필 아이콘을 누르면 들어와요.
 /// service를 안 넣으면 실제 서버를 써요. 테스트에서는 가짜 서비스를 넣어요.
@@ -75,11 +77,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
     }
   }
 
-  /// 프로필 편집으로 가요. 저장하고 돌아오면(true) 새 닉네임을 다시 불러와요.
+  /// 프로필 편집으로 가요. 저장하고 돌아오면(true) 새 닉네임·사진을 다시 불러와요.
   Future<void> _openProfileEdit(MyPageData data) async {
     final saved = await context.push<bool>(
       AppRoutes.mypageProfile,
-      extra: data.nickname,
+      extra: MyProfile(
+        nickname: data.nickname,
+        profileImageUrl: data.profileImageUrl,
+      ),
     );
     if (saved == true && mounted) _load();
   }
@@ -166,6 +171,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
         children: [
           _ProfileCard(
             nickname: data.nickname,
+            profileImageUrl: data.profileImageUrl,
             onEdit: () => _openProfileEdit(data),
           ),
           const SizedBox(height: 24),
@@ -220,9 +226,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
 /// 프로필 카드: 사진 + 닉네임 + 편집 버튼
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.nickname, required this.onEdit});
+  const _ProfileCard({
+    required this.nickname,
+    required this.profileImageUrl,
+    required this.onEdit,
+  });
 
   final String nickname;
+  final String? profileImageUrl;
   final VoidCallback onEdit;
 
   @override
@@ -232,10 +243,11 @@ class _ProfileCard extends StatelessWidget {
       decoration: MyPageStyle.card(),
       child: Row(
         children: [
-          // TODO(api): 프로필 사진은 서버가 아직 주지 않아서 기본 이미지(회색 원)예요.
-          const CircleAvatar(
-            radius: 35,
-            backgroundColor: MyPageStyle.placeholder,
+          // 사진이 없으면 기본 이미지(회색 원)예요.
+          ProfilePhoto(
+            size: 70,
+            imageUrl: profileImageUrl,
+            placeholder: const ColoredBox(color: MyPageStyle.placeholder),
           ),
           const SizedBox(width: 16),
           Expanded(

@@ -6,6 +6,7 @@ import '../../auth/data/google_auth_client.dart';
 import '../../auth/data/kakao_auth_client.dart';
 import '../../auth/data/models/login_method.dart';
 import '../../auth/data/token_storage.dart';
+import '../../mypage/data/models/my_profile.dart';
 import '../../room/data/weather_region_store.dart';
 import 'models/settings_account.dart';
 
@@ -116,6 +117,7 @@ class ApiSettingsService implements SettingsService {
           nickname: nickname ?? '',
           loginMethod: await _api.tokens.getLoginMethod(),
           memberId: memberId is num ? memberId.toInt() : null,
+          profileImageUrl: MyProfile.profileImageUrlOf(me),
           aiPhotoConsented: ConsentStatus.fromMe(me)?.aiPhotoConsented,
         );
       } on MemberApiException catch (e) {

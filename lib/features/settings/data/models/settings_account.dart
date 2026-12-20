@@ -6,6 +6,7 @@ class SettingsAccount {
     required this.nickname,
     this.loginMethod,
     this.memberId,
+    this.profileImageUrl,
     this.aiPhotoConsented,
   }) : isGuest = false;
 
@@ -13,6 +14,7 @@ class SettingsAccount {
     : nickname = '비회원',
       loginMethod = null,
       memberId = null,
+      profileImageUrl = null,
       aiPhotoConsented = null,
       isGuest = true;
 
@@ -26,6 +28,9 @@ class SettingsAccount {
 
   /// 회원 번호. 날씨 지역을 계정별로 기기에 저장할 때 써요. 비회원은 null
   final int? memberId;
+
+  /// 프로필 사진 주소. 사진이 없거나 비회원이면 null (기본 이미지)
+  final String? profileImageUrl;
 
   /// AI 사진 분석에 동의했는지. 비회원이거나 서버에 동의 기능이 없으면 null (스위치를 숨겨요)
   final bool? aiPhotoConsented;
