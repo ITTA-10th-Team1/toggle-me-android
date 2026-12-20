@@ -317,6 +317,9 @@ void main() {
 
       expect(find.text('AI 사진 분석 동의 (선택)'), findsOneWidget);
       expect(find.textContaining('동의하지 않아도 토글미를 이용할 수 있어요.'), findsOneWidget);
+      // 선택 동의로 보내는 건 사진뿐이고, 태그·유튜브 추천은 필수 동의로 처리된다고 알려요. (PR #32 리뷰)
+      expect(find.text('기록 사진'), findsOneWidget);
+      expect(find.textContaining('개인정보 국외 이전 동의에 따라 처리돼요.'), findsOneWidget);
     });
 
     test('만 18세 항목만 상세가 없다', () {
