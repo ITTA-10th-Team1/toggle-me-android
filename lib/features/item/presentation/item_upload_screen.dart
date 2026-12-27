@@ -375,7 +375,12 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     final hasContent =
         uploadState.selectedImage != null ||
         _memoController.text.trim().isNotEmpty ||
-        _linkController.text.trim().isNotEmpty;
+        _linkController.text.trim().isNotEmpty ||
+        _extraLinkInputs.any(
+          (input) =>
+              input.urlController.text.trim().isNotEmpty ||
+              input.memoController.text.trim().isNotEmpty,
+        );
 
     if (!hasContent) {
       ref.read(itemUploadProvider.notifier).removeImage();
@@ -1466,7 +1471,10 @@ class _ExtraLinkInput {
   final urlController = TextEditingController();
   final memoController = TextEditingController();
 
-  void dispose() {}
+  void dispose() {
+    urlController.dispose();
+    memoController.dispose();
+  }
 }
 
 class _CategoryItem {

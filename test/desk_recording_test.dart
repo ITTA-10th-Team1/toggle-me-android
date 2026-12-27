@@ -156,7 +156,7 @@ void main() {
       });
     },
   );
-  test('no room still allows box recording from furniture catalog', () async {
+  test('no room does not allow furniture recording', () async {
     final c = ProviderContainer.test(
       overrides: [
         recordingRoomRepositoryProvider.overrideWithValue(
@@ -165,7 +165,7 @@ void main() {
       ],
     );
 
-    expect(await c.read(recordingFurnitureProvider.future), {'box': 126});
+    expect(await c.read(recordingFurnitureProvider.future), isEmpty);
   });
   for (final choice in {'거울': 71, '냉장고': 82, '책상': 103, '상자': 126}.entries) {
     testWidgets(

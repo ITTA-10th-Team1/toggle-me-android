@@ -437,7 +437,12 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
         return false;
       }
 
-      state = state.copyWith(item: updatedItem, isUpdatingExtraLinks: false);
+      final currentItem = state.item!;
+
+      state = state.copyWith(
+        item: updatedItem.copyWith(analysisId: currentItem.analysisId),
+        isUpdatingExtraLinks: false,
+      );
 
       return true;
     } catch (e) {

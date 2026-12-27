@@ -31,6 +31,23 @@ class ItemDetailModel {
 
   bool get isPublic => visibility.toUpperCase() == 'PUBLIC';
 
+  ItemDetailModel copyWith({int? analysisId}) {
+    return ItemDetailModel(
+      id: id,
+      furnitureTypeId: furnitureTypeId,
+      recordedOn: recordedOn,
+      imageUrl: imageUrl,
+      memo: memo,
+      linkUrl: linkUrl,
+      linkTitle: linkTitle,
+      extraLinks: extraLinks,
+      visibility: visibility,
+      tags: tags,
+      createdAt: createdAt,
+      analysisId: analysisId ?? this.analysisId,
+    );
+  }
+
   factory ItemDetailModel.fromJson(Map<String, dynamic> json) {
     return ItemDetailModel(
       id: (json['id'] as num).toInt(),

@@ -42,13 +42,26 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
     final repo = ref.watch(recordingRoomRepositoryProvider);
     final session = await repo.api.captureSession(isActive: () => ref.mounted);
 
-    // 서버 가구 카탈로그에서 상자의 실제 ID 조회
+    final rooms = await repo.list('/api/v1/rooms', session: session);
+
+    // 방이 없으면 기존 정책대로 빈 목록 반환
+    if (rooms.isEmpty) return {};
+
+    final furniture = await repo.furnitureForRoom(
+      (rooms.first['id'] as num).toInt(),
+      session: session,
+    );
+
+    final availableFurniture = <String, int>{
+      for (final item in furniture)
+        if (!item.hidden && !item.isLocalBox) item.code: item.typeId,
+    };
+
+    // 상자 ID는 서버 카탈로그에서 조회
     final furnitureTypes = await repo.list(
       '/api/v1/furniture-types',
       session: session,
     );
-
-    final availableFurniture = <String, int>{};
 
     for (final type in furnitureTypes) {
       if (type['code'] == 'box' && type['id'] is num) {
@@ -56,21 +69,6 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
         break;
       }
     }
-
-    // 방이 없어도 상자 기록은 가능
-    final rooms = await repo.list('/api/v1/rooms', session: session);
-
-    if (rooms.isEmpty) return availableFurniture;
-
-    final furniture = await repo.furnitureForRoom(
-      (rooms.first['id'] as num).toInt(),
-      session: session,
-    );
-
-    availableFurniture.addAll({
-      for (final item in furniture)
-        if (!item.hidden && !item.isLocalBox) item.code: item.typeId,
-    });
 
     return availableFurniture;
   },
