@@ -1,3 +1,5 @@
+import '../../item/model/item_extra_link.dart';
+
 class ItemDetailModel {
   const ItemDetailModel({
     required this.id,
@@ -7,6 +9,7 @@ class ItemDetailModel {
     this.memo,
     this.linkUrl,
     this.linkTitle,
+    this.extraLinks = const [],
     required this.visibility,
     required this.tags,
     required this.createdAt,
@@ -24,6 +27,7 @@ class ItemDetailModel {
   final List<String> tags;
   final DateTime createdAt;
   final int? analysisId;
+  final List<ItemExtraLink> extraLinks;
 
   bool get isPublic => visibility.toUpperCase() == 'PUBLIC';
 
@@ -36,6 +40,12 @@ class ItemDetailModel {
       memo: json['memo']?.toString(),
       linkUrl: json['linkUrl']?.toString(),
       linkTitle: json['linkTitle']?.toString(),
+      extraLinks: (json['extraLinks'] as List<dynamic>? ?? [])
+          .map(
+            (link) =>
+                ItemExtraLink.fromJson(Map<String, dynamic>.from(link as Map)),
+          )
+          .toList(),
       visibility: json['visibility']?.toString() ?? 'PRIVATE',
       tags: (json['tags'] as List<dynamic>? ?? [])
           .map((tag) => tag.toString())

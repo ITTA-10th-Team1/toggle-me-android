@@ -12,6 +12,8 @@ import '../../guide/presentation/tutorial_run.dart';
 import '../data/item_detail_model.dart';
 import 'providers/item_detail_provider.dart';
 import '../../item/presentation/item_report_bottom_sheet.dart';
+import '../../item/model/item_extra_link.dart';
+import '../../../core/widgets/app_confirm_dialog.dart';
 
 class ItemDetailScreen extends ConsumerStatefulWidget {
   const ItemDetailScreen({super.key, required this.itemId, this.tutorial});
@@ -24,6 +26,7 @@ class ItemDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
+  bool _isExtraLinksExpanded = false;
   final _recommendation = GlobalKey();
 
   void _leaveTutorial({bool skip = false}) {
@@ -399,6 +402,11 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           _buildItemImage(item.imageUrl, item.linkUrl),
           const SizedBox(height: 18),
 
+          if (item.furnitureTypeId == 5) ...[
+            _buildExtraLinksSection(item.extraLinks),
+            const SizedBox(height: 18),
+          ],
+
           if (item.linkUrl != null && item.linkUrl!.trim().isNotEmpty) ...[
             _buildLinkSection(item.linkTitle, item.linkUrl!),
             const SizedBox(height: 18),
@@ -414,6 +422,290 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           const SizedBox(height: 18),
         ],
       ),
+    );
+  }
+
+  Future<void> _openExtraLink(String url) async {
+    final uri = Uri.tryParse(url.trim());
+
+    if (uri == null) {
+      showAppNotice(context, '올바른 링크가 아니에요.');
+      return;
+    }
+
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!launched && mounted) {
+        showAppNotice(context, '링크를 열 수 없어요.');
+      }
+    } catch (e) {
+      debugPrint('추가 링크 열기 실패: $e');
+
+      if (mounted) {
+        showAppNotice(context, '링크를 열 수 없어요.');
+      }
+    }
+  }
+
+  Future<void> _removeExtraLink(int index) async {
+    final currentItem = ref.read(itemDetailProvider).item;
+    if (currentItem == null) return;
+
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      title: '링크를 삭제할까요?',
+      message: '삭제한 링크는 복구할 수 없어요.',
+      cancelText: '취소',
+      confirmText: '삭제',
+    );
+
+    if (!mounted || confirmed != true) return;
+
+    final updatedLinks = [...currentItem.extraLinks];
+
+    if (index < 0 || index >= updatedLinks.length) return;
+
+    updatedLinks.removeAt(index);
+
+    final success = await ref
+        .read(itemDetailProvider.notifier)
+        .updateExtraLinks(widget.itemId, updatedLinks);
+
+    if (!mounted) return;
+
+    if (success) {
+      showAppNotice(context, '링크가 삭제되었습니다.');
+    } else {
+      final message =
+          ref.read(itemDetailProvider).errorMessage ?? '링크 삭제에 실패했어요.';
+      showAppNotice(context, message);
+    }
+  }
+
+  Widget _buildExtraLinkInput({
+    required TextEditingController controller,
+    required String hint,
+    required int maxLength,
+    required TextInputType keyboardType,
+    required bool enabled,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      keyboardType: keyboardType,
+      maxLength: maxLength,
+      style: const TextStyle(
+        fontFamily: 'Pretendard',
+        fontSize: 13,
+        color: AppColors.textPrimary,
+      ),
+      decoration: InputDecoration(
+        counterText: '',
+        hintText: hint,
+        hintStyle: const TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 12,
+          color: AppColors.textSecondary,
+        ),
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 13,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppColors.darkIvory),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppColors.darkIvory),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppColors.roomAccent),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExtraLinksSection(List<ItemExtraLink> extraLinks) {
+    final state = ref.watch(itemDetailProvider);
+    final isBusy =
+        state.isUpdatingExtraLinks ||
+        state.isUpdatingMemo ||
+        state.isUpdatingVisibility ||
+        state.isDeleting;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Material(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              setState(() {
+                _isExtraLinksExpanded = !_isExtraLinksExpanded;
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: RichText(
+                      text: TextSpan(
+                        style: const TextStyle(
+                          fontFamily: 'Pretendard',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textPrimary,
+                        ),
+                        children: [
+                          const TextSpan(text: '추가 링크 '),
+                          TextSpan(
+                            text: '${extraLinks.length}',
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: isBusy ? null : _showAddExtraLinkSheet,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.darkIvory,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        '+ 추가',
+                        style: TextStyle(
+                          fontFamily: 'Pretendard',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF4B4540),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    _isExtraLinksExpanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 22,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        if (_isExtraLinksExpanded) ...[
+          const SizedBox(height: 10),
+
+          if (extraLinks.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Center(
+                child: Text(
+                  '추가된 링크가 없어요.',
+                  style: TextStyle(
+                    fontFamily: 'Pretendard',
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            ...List.generate(extraLinks.length, (index) {
+              final link = extraLinks[index];
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SvgPicture.asset(
+                        'assets/images/img_detail_plus_link.svg',
+                        width: 36,
+                        height: 36,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            GestureDetector(
+                              onTap: () => _openExtraLink(link.url),
+                              child: Text(
+                                link.url,
+                                style: const TextStyle(
+                                  fontFamily: 'Pretendard',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (link.memo != null &&
+                                link.memo!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                link.memo!,
+                                style: const TextStyle(
+                                  fontFamily: 'Pretendard',
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      GestureDetector(
+                        onTap: isBusy ? null : () => _removeExtraLink(index),
+                        child: SvgPicture.asset(
+                          'assets/images/img_upload_delete_link.svg',
+                          width: 25,
+                          height: 25,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
+      ],
     );
   }
 
@@ -796,6 +1088,41 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     }
   }
 
+  Future<void> _showAddExtraLinkSheet() async {
+    final result = await showModalBottomSheet<ItemExtraLink>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _AddExtraLinkSheet(),
+    );
+
+    if (!mounted || result == null) return;
+
+    final currentItem = ref.read(itemDetailProvider).item;
+    if (currentItem == null) return;
+
+    if (currentItem.extraLinks.length >= 10) {
+      showAppNotice(context, '추가 링크는 최대 10개까지 등록할 수 있어요.');
+      return;
+    }
+
+    final updatedLinks = [...currentItem.extraLinks, result];
+
+    final success = await ref
+        .read(itemDetailProvider.notifier)
+        .updateExtraLinks(widget.itemId, updatedLinks);
+
+    if (!mounted) return;
+
+    if (success) {
+      showAppNotice(context, '링크가 추가되었습니다.');
+    } else {
+      final message =
+          ref.read(itemDetailProvider).errorMessage ?? '링크 추가에 실패했어요.';
+      showAppNotice(context, message);
+    }
+  }
+
   Widget _tagChip(String label, {bool enabled = true}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
@@ -981,6 +1308,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     int itemId,
     ItemDetailState state,
   ) {
+    final nickname = ref.watch(currentMemberNicknameProvider).value ?? '';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1030,21 +1359,23 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   const SizedBox(width: 12),
 
                   // 제목 및 설명
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '이것도 좋아하실 것 같아요!',
-                          style: TextStyle(
+                          nickname.isEmpty
+                              ? '이것도 좋아하실 것 같아요!'
+                              : '$nickname님, 이것도 좋아하실 것 같아요!',
+                          style: const TextStyle(
                             fontFamily: 'Pretendard',
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        SizedBox(height: 2),
-                        Text(
+                        const SizedBox(height: 2),
+                        const Text(
                           'AI가 취향에 맞는 아이템을 추천해 드려요.',
                           style: TextStyle(
                             fontFamily: 'Pretendard',
@@ -1653,6 +1984,191 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
         fontWeight: FontWeight.w500,
         letterSpacing: -0.5,
         color: AppColors.textPrimary,
+      ),
+    );
+  }
+}
+
+class _AddExtraLinkSheet extends StatefulWidget {
+  const _AddExtraLinkSheet();
+
+  @override
+  State<_AddExtraLinkSheet> createState() => _AddExtraLinkSheetState();
+}
+
+class _AddExtraLinkSheetState extends State<_AddExtraLinkSheet> {
+  final _urlController = TextEditingController();
+  final _memoController = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _memoController.dispose();
+    super.dispose();
+  }
+
+  void _addLink() {
+    final url = _urlController.text.trim();
+    final memo = _memoController.text.trim();
+
+    if (url.isEmpty) {
+      showAppNotice(context, '링크를 입력해 주세요.');
+      return;
+    }
+
+    if (url.length > 500 || memo.length > 200) {
+      showAppNotice(context, '입력 가능한 글자 수를 확인해 주세요.');
+      return;
+    }
+
+    Navigator.pop(
+      context,
+      ItemExtraLink(url: url, memo: memo.isEmpty ? null : memo),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          decoration: const BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 상단 손잡이
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD9D9D9),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+
+              const Text(
+                '링크 추가',
+                style: TextStyle(
+                  fontFamily: 'Pretendard',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              const Text(
+                '사진 없이 링크와 메모만 저장돼요.',
+                style: TextStyle(
+                  fontFamily: 'Pretendard',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              _buildInput(
+                controller: _urlController,
+                hint: '유튜브 링크를 붙여넣어 주세요',
+                maxLength: 500,
+                keyboardType: TextInputType.url,
+              ),
+              const SizedBox(height: 10),
+
+              _buildInput(
+                controller: _memoController,
+                hint: '이 링크에 대한 메모(선택)',
+                maxLength: 200,
+                keyboardType: TextInputType.text,
+              ),
+              const SizedBox(height: 20),
+
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: _addLink,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.black,
+                    foregroundColor: AppColors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    '추가하기',
+                    style: TextStyle(
+                      fontFamily: 'Pretendard',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInput({
+    required TextEditingController controller,
+    required String hint,
+    required int maxLength,
+    required TextInputType keyboardType,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      maxLength: maxLength,
+      style: const TextStyle(
+        fontFamily: 'Pretendard',
+        fontSize: 13,
+        color: AppColors.textPrimary,
+      ),
+      decoration: InputDecoration(
+        counterText: '',
+        hintText: hint,
+        hintStyle: const TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 12,
+          color: AppColors.textSecondary,
+        ),
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 13,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppColors.darkIvory),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppColors.darkIvory),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppColors.roomAccent),
+        ),
       ),
     );
   }

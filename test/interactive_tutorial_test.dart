@@ -27,6 +27,8 @@ import 'package:toggle_me/features/item_detail/presentation/item_detail_screen.d
 import 'package:toggle_me/features/item_detail/presentation/providers/item_detail_provider.dart';
 import 'package:toggle_me/features/room/presentation/room_bottom_bar.dart';
 import 'package:toggle_me/features/auth/data/consent_service.dart';
+import 'package:toggle_me/features/item/model/item_model.dart';
+import 'package:toggle_me/features/item/model/item_extra_link.dart';
 
 import 'features/auth/fake_consent_service.dart';
 
@@ -83,6 +85,7 @@ class _Repo extends ItemRepository {
 
   @override
   Future<int> registerItem({
+    List<ItemExtraLink> extraLinks = const [],
     required String imageKey,
     String? linkUrl,
     required int furnitureTypeId,

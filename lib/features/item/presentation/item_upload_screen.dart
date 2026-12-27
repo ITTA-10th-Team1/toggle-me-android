@@ -16,6 +16,7 @@ import '../../guide/presentation/tutorial_run.dart';
 import '../data/item_image_picker.dart';
 import 'item_report_bottom_sheet.dart';
 import 'providers/item_upload_provider.dart';
+import '../model/item_extra_link.dart';
 
 class ItemUploadScreen extends ConsumerStatefulWidget {
   const ItemUploadScreen({super.key, this.tutorial, this.picker});
@@ -30,6 +31,28 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   late final _imagePicker = widget.picker ?? ItemImagePicker();
   final TextEditingController _memoController = TextEditingController();
   final TextEditingController _linkController = TextEditingController();
+
+  final List<_ExtraLinkInput> _extraLinkInputs = [];
+
+  void _addExtraLink() {
+    if (_extraLinkInputs.length >= 10) {
+      _showMessage('추가 링크는 최대 10개까지 등록할 수 있어요.');
+      return;
+    }
+
+    setState(() {
+      _extraLinkInputs.add(_ExtraLinkInput());
+    });
+  }
+
+  void _removeExtraLink(int index) {
+    if (index < 0 || index >= _extraLinkInputs.length) return;
+
+    setState(() {
+      final removed = _extraLinkInputs.removeAt(index);
+      removed.dispose();
+    });
+  }
 
   final _photo = GlobalKey(),
       _row = GlobalKey(),
@@ -180,6 +203,9 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     _horizontal.dispose();
     _memoController.dispose();
     _linkController.dispose();
+    for (final input in _extraLinkInputs) {
+      input.dispose();
+    }
     super.dispose();
   }
 
@@ -416,6 +442,23 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                     _categories[_selectedCategory!].code == 'tv'
                 ? _linkController.text.trim()
                 : null,
+            extraLinks:
+                _selectedCategory != null &&
+                    _categories[_selectedCategory!].code == 'tv'
+                ? _extraLinkInputs
+                      .where(
+                        (input) => input.urlController.text.trim().isNotEmpty,
+                      )
+                      .map(
+                        (input) => ItemExtraLink(
+                          url: input.urlController.text.trim(),
+                          memo: input.memoController.text.trim().isEmpty
+                              ? null
+                              : input.memoController.text.trim(),
+                        ),
+                      )
+                      .toList()
+                : const [],
           );
 
       if (!mounted) return;
@@ -514,18 +557,24 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
                         _buildCategorySection(uploadState),
                         const SizedBox(height: 24),
                         _buildImageArea(uploadState),
+
                         if (_selectedCategory != null &&
                             _categories[_selectedCategory!].code == 'tv') ...[
                           const SizedBox(height: 20),
                           _buildLinkArea(uploadState),
                         ],
+
                         const SizedBox(height: 20),
                         _buildMemoSection(uploadState),
+
+                        if (_selectedCategory != null &&
+                            _categories[_selectedCategory!].code == 'tv') ...[
+                          const SizedBox(height: 20),
+                          _buildExtraLinksArea(uploadState),
+                        ],
+
                         const SizedBox(height: 18),
-                        SizeChangedLayoutNotifier(
-                          child: _buildTagSection(uploadState),
-                        ),
-                        const SizedBox(height: 12),
+                        _buildTagSection(uploadState),
                       ],
                     ),
                   ),
@@ -691,6 +740,186 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildExtraLinksArea(ItemUploadState state) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              '추가 링크',
+              style: TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 5),
+            const Text(
+              '선택',
+              style: TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+
+        const Text(
+          '대표 링크는 사진에 연결돼요. 함께 남기고 싶은 링크를 더 추가할 수 있어요.',
+          softWrap: true,
+          style: TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+            color: AppColors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        ...List.generate(_extraLinkInputs.length, (index) {
+          final input = _extraLinkInputs[index];
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _extraLinkTextField(
+                          controller: input.urlController,
+                          hint: '링크를 붙여넣어 주세요',
+                          maxLength: 500,
+                          keyboardType: TextInputType.url,
+                          enabled: !state.isSubmitting,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      GestureDetector(
+                        onTap: state.isSubmitting
+                            ? null
+                            : () => _removeExtraLink(index),
+                        child: SvgPicture.asset(
+                          'assets/images/img_upload_delete_link.svg',
+                          width: 25,
+                          height: 25,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+
+                  // URL 입력란과 동일한 너비로 맞춤
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _extraLinkTextField(
+                          controller: input.memoController,
+                          hint: '이 링크에 대한 메모(선택)',
+                          maxLength: 200,
+                          keyboardType: TextInputType.text,
+                          enabled: !state.isSubmitting,
+                        ),
+                      ),
+                      const SizedBox(width: 30),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+
+        if (_extraLinkInputs.length < 10)
+          GestureDetector(
+            onTap: state.isSubmitting ? null : _addExtraLink,
+            child: Container(
+              width: double.infinity,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: CustomPaint(
+                painter: const _DashedBorderPainter(
+                  color: AppColors.roomAccent,
+                  radius: 10,
+                ),
+                child: const Center(
+                  child: Text(
+                    '+ 링크 추가',
+                    style: TextStyle(
+                      fontFamily: 'Pretendard',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _extraLinkTextField({
+    required TextEditingController controller,
+    required String hint,
+    required int maxLength,
+    required TextInputType keyboardType,
+    required bool enabled,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      keyboardType: keyboardType,
+      maxLength: maxLength,
+      style: const TextStyle(
+        fontFamily: 'Pretendard',
+        fontSize: 12,
+        color: AppColors.textPrimary,
+      ),
+      decoration: InputDecoration(
+        counterText: '',
+        hintText: hint,
+        hintStyle: const TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 11,
+          color: AppColors.textSecondary,
+        ),
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.white,
+        constraints: const BoxConstraints(minHeight: 38),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(9),
+          borderSide: const BorderSide(color: AppColors.darkIvory, width: 1),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(9),
+          borderSide: const BorderSide(color: AppColors.darkIvory, width: 1),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(9),
+          borderSide: const BorderSide(color: AppColors.roomAccent, width: 1),
+        ),
+      ),
     );
   }
 
@@ -1231,6 +1460,13 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       ),
     );
   }
+}
+
+class _ExtraLinkInput {
+  final urlController = TextEditingController();
+  final memoController = TextEditingController();
+
+  void dispose() {}
 }
 
 class _CategoryItem {
