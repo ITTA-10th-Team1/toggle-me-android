@@ -391,15 +391,21 @@ void main() {
     bool switchOn(WidgetTester tester) =>
         tester.widget<Switch>(weatherSwitch).value;
 
+    Future<void> pick(WidgetTester tester, String hint, String item) async {
+      await tester.tap(find.text(hint));
+      await tester.pumpAndSettle();
+      // 가나다순이라 아래쪽에 있는 지역은 목록을 내려야 보여요.
+      final menu = find.byType(Scrollable).last;
+      final target = find.descendant(of: menu, matching: find.text(item));
+      await tester.scrollUntilVisible(target, 100, scrollable: menu);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
     Future<void> pickSeoulJongno(WidgetTester tester) async {
-      await tester.tap(find.text('시·도 선택'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('서울특별시').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('시·군·구 선택'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('종로구').last);
-      await tester.pumpAndSettle();
+      await pick(tester, '시·도 선택', '서울특별시');
+      await pick(tester, '시·군·구 선택', '종로구');
     }
 
     testWidgets('켜면 지역 바텀시트가 뜨고, 취소하면 꺼진 그대로다', (tester) async {
@@ -440,10 +446,7 @@ void main() {
 
       await tester.tap(weatherSwitch);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('시·도 선택'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('서울특별시').last);
-      await tester.pumpAndSettle();
+      await pick(tester, '시·도 선택', '서울특별시');
 
       final save = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, '저장'),
