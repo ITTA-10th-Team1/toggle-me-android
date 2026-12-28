@@ -111,6 +111,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // ───────── 동작 ─────────
 
+  /// 마이페이지로 가요. 거기서 프로필을 바꿨을 수 있어서, 돌아오면 카드를 새로 고쳐요.
+  Future<void> _openMyPage() async {
+    await context.push(AppRoutes.mypageFromSettings);
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    try {
+      final account = await _service.load();
+      if (mounted) setState(() => _account = account);
+    } catch (_) {
+      // 새로 고치지 못해도 보고 있던 설정 화면은 그대로 둬요.
+    }
+  }
+
   /// 날씨 맞춤 배경 켜고 끄기
   /// - 켜기: 지역 바텀시트를 띄워요. [저장]하면 켜지고, [취소]하면 꺼진 그대로예요.
   /// - 끄기: 저장된 지역을 지워서 방에서 날씨를 조회하지 않아요.
@@ -291,10 +303,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 24),
       children: [
-        _ProfileCard(
-          account: account,
-          onTap: () => context.push(AppRoutes.mypageFromSettings),
-        ),
+        _ProfileCard(account: account, onTap: _openMyPage),
         const SettingsSectionLabel('앱 설정'),
         SettingsCard(
           children: [

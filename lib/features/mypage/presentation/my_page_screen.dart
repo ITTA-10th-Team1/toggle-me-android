@@ -89,6 +89,18 @@ class _MyPageScreenState extends State<MyPageScreen> {
     if (saved == true && mounted) _load();
   }
 
+  /// 설정으로 가요. 설정에서도 프로필을 바꿀 수 있어서, 돌아오면 새로 고쳐요.
+  Future<void> _openSettings() async {
+    await context.push(AppRoutes.settings);
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    try {
+      final data = await _service.load();
+      if (mounted) setState(() => _data = data);
+    } catch (_) {
+      // 새로 고치지 못해도 보고 있던 화면은 그대로 둬요.
+    }
+  }
+
   void _openAllTags(MyPageData data) {
     context.push(AppRoutes.mypageHashtags, extra: data.tags);
   }
@@ -131,7 +143,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     : MyPageCircleButton(
                         tooltip: '설정',
                         icon: Icons.settings_outlined,
-                        onPressed: () => context.push(AppRoutes.settings),
+                        onPressed: _openSettings,
                       ),
               ),
               Expanded(child: _buildBody()),

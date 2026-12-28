@@ -13,6 +13,8 @@ import '../../../app/theme/app_text_styles.dart';
 import '../domain/room_data.dart';
 import '../domain/room_weather.dart';
 import '../../auth/data/guest_session.dart';
+import '../../mypage/presentation/widgets/my_page_style.dart';
+import '../../mypage/presentation/widgets/profile_photo.dart';
 import '../data/room_weather_service.dart';
 import '../data/weather_region_store.dart';
 import '../domain/room_furniture_catalog.dart';
@@ -24,6 +26,7 @@ class RoomScreen extends StatefulWidget {
   const RoomScreen({
     super.key,
     this.onProfile,
+    this.profileImageUrl,
     this.onRecord,
     this.recordKey,
     this.onBounds,
@@ -46,6 +49,9 @@ class RoomScreen extends StatefulWidget {
   final Rect? targetBounds;
   final bool showHint;
   final VoidCallback? onProfile;
+
+  /// 마이페이지 아이콘에 보여줄 내 프로필 사진. null이면 기본 이미지예요.
+  final String? profileImageUrl;
   final List<RoomFurniture>? furniture;
   final int? sparklingFurnitureTypeId;
   final RoomWeather? weather;
@@ -233,12 +239,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                           MaterialTapTargetSize.shrinkWrap,
                                     ),
                                     onPressed: widget.onProfile,
-                                    icon: ClipOval(
-                                      child: Image.asset(
-                                        'assets/room/raster/profile.png',
-                                        width: 46,
-                                        height: 46,
-                                        fit: BoxFit.cover,
+                                    // 사진이 없으면 설정 화면과 같은 기본 이미지
+                                    icon: ProfilePhoto(
+                                      size: 46,
+                                      imageUrl: widget.profileImageUrl,
+                                      placeholder: const ColoredBox(
+                                        color: MyPageStyle.placeholder,
+                                        child: Icon(
+                                          Icons.person,
+                                          size: 28,
+                                          color: AppColors.white,
+                                        ),
                                       ),
                                     ),
                                     padding: EdgeInsets.zero,

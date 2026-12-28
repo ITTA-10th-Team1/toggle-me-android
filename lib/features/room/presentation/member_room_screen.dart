@@ -11,6 +11,7 @@ import '../../guide/data/guide_progress_store.dart';
 import '../../guide/presentation/tutorial_coach.dart';
 import '../../guide/presentation/tutorial_run.dart';
 import '../../guide/presentation/usage_guide_screen.dart';
+import '../../mypage/data/models/my_profile.dart';
 import '../../social/presentation/widgets/share_taste_dialog.dart';
 import '../data/room_repository.dart';
 import '../data/room_weather_service.dart';
@@ -142,6 +143,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
   RoomWeather? _weather;
   WeatherRegion? _weatherRegion;
   String nickname = 'OO';
+  String? _profileImageUrl;
 
   @override
   void initState() {
@@ -188,6 +190,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
       }
       memberId = account;
       nickname = me['nickname'] as String? ?? 'OO';
+      _profileImageUrl = MyProfile.profileImageUrlOf(me);
       if (me['onboardingStep'] != 'DONE') {
         if (mounted) context.go(AppRoutes.memberSetup);
         return;
@@ -476,6 +479,7 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
                 _openCollection(furniture.feedTypeId);
               },
               onProfile: () => open(AppRoutes.mypage),
+              profileImageUrl: _profileImageUrl,
               onEdit: () => editRoom(data),
               onRecord: openRecording,
               onShare: () => showShareTasteDialog(
