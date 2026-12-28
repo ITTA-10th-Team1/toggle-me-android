@@ -255,6 +255,43 @@ void main() {
       expect(find.text('SETTINGS'), findsOneWidget);
     });
 
+    testWidgets('설정에서 프로필을 바꾸고 돌아오면 새 사진이 보인다', (tester) async {
+      const url = 'https://example.com/new.png';
+      final service = _FakeMyPageService(_data());
+      await openMyPage(tester, service);
+
+      await tester.tap(find.byTooltip('설정'));
+      await tester.pumpAndSettle();
+      service.data = _data(profileImageUrl: url);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('마이페이지'), findsOneWidget);
+      expect(service.loadCount, 2);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image is NetworkImage &&
+              (w.image as NetworkImage).url == url,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('설정에서 돌아와 새로 고치지 못해도 마이페이지는 그대로 보인다', (tester) async {
+      final service = _FakeMyPageService(_data());
+      await openMyPage(tester, service);
+
+      await tester.tap(find.byTooltip('설정'));
+      await tester.pumpAndSettle();
+      service.error = const MyPageException();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('토글이'), findsOneWidget);
+    });
+
     testWidgets('설정에서 들어오면 설정 버튼이 없다', (tester) async {
       await openMyPage(
         tester,

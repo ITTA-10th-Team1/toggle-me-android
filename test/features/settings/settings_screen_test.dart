@@ -136,6 +136,37 @@ void main() {
       expect(find.text('MYPAGE from=settings'), findsOneWidget);
     });
 
+    testWidgets('마이페이지에서 닉네임을 바꾸고 돌아오면 새 닉네임이 보인다', (tester) async {
+      final service = FakeSettingsService(local);
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('토글이'));
+      await tester.pumpAndSettle();
+      service.account = const SettingsAccount.member(
+        nickname: '새이름',
+        loginMethod: LoginMethod.local,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('새이름'), findsOneWidget);
+      expect(find.text('토글이'), findsNothing);
+    });
+
+    testWidgets('마이페이지에서 돌아와 새로 고치지 못해도 설정은 그대로 보인다', (tester) async {
+      final service = FakeSettingsService(local);
+      await openSettings(tester, service);
+
+      await tester.tap(find.text('토글이'));
+      await tester.pumpAndSettle();
+      service.loadError = const SettingsException();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('토글이'), findsOneWidget);
+      expect(find.text('로그아웃'), findsOneWidget);
+    });
+
     testWidgets('비밀번호 변경, 약관, 처리방침으로 간다', (tester) async {
       await openSettings(tester, FakeSettingsService(local));
 
