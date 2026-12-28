@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,12 +12,24 @@ import 'package:toggle_me/features/social/presentation/widgets/share_taste_dialo
 class _FakeShareService implements TasteShareService {
   final kakaoShared = <TasteShareContent>[];
   final copied = <TasteShareContent>[];
+  final cardImages = <Uint8List?>[];
+  bool Function()? isCanceled;
   Object? kakaoError;
 
+  /// 넣으면 끝날 때까지 공유가 진행 중인 것처럼 기다려요.
+  Completer<void>? pending;
+
   @override
-  Future<void> shareToKakaoTalk(TasteShareContent content) async {
+  Future<void> shareToKakaoTalk(
+    TasteShareContent content, {
+    Uint8List? cardImage,
+    bool Function()? isCanceled,
+  }) async {
     if (kakaoError != null) throw kakaoError!;
     kakaoShared.add(content);
+    cardImages.add(cardImage);
+    this.isCanceled = isCanceled;
+    await pending?.future;
   }
 
   @override
@@ -65,6 +80,21 @@ Future<void> _chooseOption(WidgetTester tester, String label) async {
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
 }
+
+/// 카카오톡 공유는 카드를 진짜 이미지로 만들어서, 실제 시간이 조금 필요해요.
+Future<void> _chooseKakaoTalk(WidgetTester tester) async {
+  await _chooseOption(tester, '카카오톡으로 공유하기');
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 300)),
+  );
+  await tester.pumpAndSettle();
+}
+
+bool _shareEnabled(WidgetTester tester) =>
+    tester
+        .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '공유하기'))
+        .onPressed !=
+    null;
 
 void main() {
   testWidgets('내 태그 5개와 [공유하기] [내 방으로] 버튼이 보이고, 설명 문구는 없다', (tester) async {
@@ -154,7 +184,7 @@ void main() {
       service: service,
     );
 
-    await _chooseOption(tester, '카카오톡으로 공유하기');
+    await _chooseKakaoTalk(tester);
 
     expect(service.kakaoShared, hasLength(1));
     // 카드에는 5개만 보여도 공유는 전부 해요.
@@ -166,9 +196,56 @@ void main() {
     final service = _FakeShareService()..kakaoError = Exception('fail');
     await _openDialog(tester, tags: _fiveTags, service: service);
 
-    await _chooseOption(tester, '카카오톡으로 공유하기');
+    await _chooseKakaoTalk(tester);
 
     expect(find.text('카카오톡으로 공유하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+  });
+
+  testWidgets('카카오톡으로 공유하기 → 팝업의 카드를 이미지로 만들어 함께 넘긴다', (tester) async {
+    final service = _FakeShareService();
+    await _openDialog(tester, tags: _fiveTags, service: service);
+    // 팝업은 화면 양옆에 20씩 여백이 있어요.
+    final cardWidth = _dialogSize(tester).width - 40;
+
+    await _chooseKakaoTalk(tester);
+
+    final png = service.cardImages.single!;
+    final size = await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(png);
+      final image = (await codec.getNextFrame()).image;
+      return (image.width, image.height);
+    });
+    expect(size!.$1, (cardWidth * 3).round()); // 화면보다 3배 크게
+    expect(size.$2, greaterThan(200)); // 카카오 최소 크기 200x200
+  });
+
+  testWidgets('보내는 동안 안내가 보이고 다시 누를 수 없다. 끝나면 돌아온다', (tester) async {
+    final service = _FakeShareService()..pending = Completer<void>();
+    await _openDialog(tester, tags: _fiveTags, service: service);
+
+    await _chooseKakaoTalk(tester);
+    expect(find.text('카카오톡으로 보낼 카드를 준비하고 있어요.'), findsOneWidget);
+    expect(_shareEnabled(tester), isFalse);
+    expect(service.isCanceled!(), isFalse);
+
+    service.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('카카오톡으로 보낼 카드를 준비하고 있어요.'), findsNothing);
+    expect(_shareEnabled(tester), isTrue);
+  });
+
+  testWidgets('보내는 동안 팝업을 닫으면 취소된 것으로 알려준다', (tester) async {
+    final service = _FakeShareService()..pending = Completer<void>();
+    await _openDialog(tester, tags: _fiveTags, service: service);
+    await _chooseKakaoTalk(tester);
+
+    await tester.tap(find.text('내 방으로'));
+    await tester.pumpAndSettle();
+    expect(service.isCanceled!(), isTrue);
+
+    service.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('취향 내용 복사 → 복사를 요청하고 "취향 내용을 복사했어요."', (tester) async {

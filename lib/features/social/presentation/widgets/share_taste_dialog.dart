@@ -1,6 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../data/taste_share_service.dart';
@@ -50,7 +53,7 @@ class ShareTasteDialog extends StatefulWidget {
   final TasteShareService? service;
 
   /// 공유에 필요한 태그 수이자 카드에 표시하는 태그 수.
-  static const requiredTags = 5;
+  static const requiredTags = TasteShareContent.cardTagCount;
 
   /// 팝업 크기가 내용에 따라 바뀌지 않게 고정한 높이
   static const cardHeight = 240.0;
@@ -66,6 +69,15 @@ class _ShareTasteDialogState extends State<ShareTasteDialog> {
 
   /// 버튼 아래에 잠깐 보여주는 결과 문구 (예: '링크를 복사했어요.')
   String? _message;
+
+  /// 카카오톡으로 보낼 준비를 하는 중 (이미지 만들기·올리기). 두 번 눌리지 않게 막아요.
+  bool _isSharing = false;
+
+  /// 이미지로 만들 카드 부분을 찾는 열쇠
+  final _cardKey = GlobalKey();
+
+  /// 카드 이미지를 화면보다 몇 배 크게 만들지 (카카오톡에서 흐리지 않게)
+  static const _cardPixelRatio = 3.0;
 
   String get _title {
     final nickname = widget.nickname;
@@ -101,13 +113,43 @@ class _ShareTasteDialogState extends State<ShareTasteDialog> {
   }
 
   Future<void> _shareToKakaoTalk() async {
+    setState(() {
+      _isSharing = true;
+      _message = '카카오톡으로 보낼 카드를 준비하고 있어요.';
+    });
     try {
-      await _service.shareToKakaoTalk(_content);
+      final cardImage = await _captureCard();
+      if (!mounted) return; // 준비하는 동안 팝업을 닫았으면 보내지 않아요.
+      await _service.shareToKakaoTalk(
+        _content,
+        cardImage: cardImage,
+        isCanceled: () => !mounted,
+      );
       _setMessage(null);
     } on KakaoShareKeyMissingException catch (e) {
       _setMessage(e.toString());
     } catch (_) {
       _setMessage('카카오톡으로 공유하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _isSharing = false);
+    }
+  }
+
+  /// 팝업에 보이는 카드를 그대로 PNG 이미지로 만들어요. 실패하면 null (글자만 보내요)
+  Future<Uint8List?> _captureCard() async {
+    try {
+      final boundary =
+          _cardKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: _cardPixelRatio);
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data?.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    } catch (e) {
+      debugPrint('공유 카드 이미지를 만들지 못했어요: ${e.runtimeType}');
+      return null;
     }
   }
 
@@ -138,7 +180,8 @@ class _ShareTasteDialogState extends State<ShareTasteDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildPreview(),
+          // 이 안쪽만 이미지로 만들어서 카카오톡에 보내요.
+          RepaintBoundary(key: _cardKey, child: _buildPreview()),
           const SizedBox(height: 32),
           _buildButtons(),
           const SizedBox(height: 12),
@@ -202,8 +245,8 @@ class _ShareTasteDialogState extends State<ShareTasteDialog> {
               label: '공유하기',
               icon: Icons.share_outlined,
               backgroundColor: _ShareColors.accent,
-              // 태그가 5개가 안 되면 꺼져요.
-              onPressed: _hasEnoughTags ? _onSharePressed : null,
+              // 태그가 5개가 안 되거나 보낼 준비를 하는 중이면 꺼져요.
+              onPressed: _hasEnoughTags && !_isSharing ? _onSharePressed : null,
             ),
           ),
           const SizedBox(width: 12),
