@@ -21,6 +21,8 @@ import 'package:toggle_me/features/item/model/item_model.dart';
 import 'package:toggle_me/features/item/presentation/providers/item_upload_provider.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
 import 'package:toggle_me/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:toggle_me/features/item/model/item_model.dart';
+import 'package:toggle_me/features/item/model/item_extra_link.dart';
 
 class _Tokens extends TokenStorage {
   String? access = 'old';
@@ -90,6 +92,7 @@ class _ItemRepository extends ItemRepository {
       const ImageAnalysisStatus(status: 'COMPLETED', searchQueries: ['shirt']);
   @override
   Future<int> registerItem({
+    List<ItemExtraLink> extraLinks = const [],
     required String imageKey,
     String? linkUrl,
     required int furnitureTypeId,

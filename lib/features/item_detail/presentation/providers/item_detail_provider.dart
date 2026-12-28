@@ -6,9 +6,23 @@ import '../../../item/presentation/providers/item_upload_provider.dart';
 import '../../data/item_detail_model.dart';
 import '../../data/item_detail_repository.dart';
 import '../../../item/data/item_recommendation_storage.dart';
+import '../../../item/model/item_extra_link.dart';
+import '../../../../core/network/member_api.dart';
 
 final itemDetailRepositoryProvider = Provider<ItemDetailRepository>((ref) {
   return ItemDetailRepository(ref.watch(apiClientProvider));
+});
+
+/// 로그인한 사용자의 닉네임 조회
+final currentMemberNicknameProvider = FutureProvider.autoDispose<String>((
+  ref,
+) async {
+  if (!await memberApi.hasSession) return '';
+
+  final response = await memberApi.request('GET', '/api/v1/members/me');
+
+  final me = Map<String, dynamic>.from(response as Map);
+  return me['nickname'] as String? ?? '';
 });
 
 class ItemDetailState {
@@ -25,6 +39,7 @@ class ItemDetailState {
     this.hasLoadedRecommendations = false,
     this.isUpdatingVisibility = false,
     this.isUpdatingMemo = false,
+    this.isUpdatingExtraLinks = false,
     this.tvRecommendations = const [],
     this.vanityRecommendations = const [],
     this.isReporting = false,
@@ -49,6 +64,7 @@ class ItemDetailState {
   final bool isReporting;
   final bool hasReported;
   final bool aiPhotoConsented;
+  final bool isUpdatingExtraLinks;
 
   ItemDetailState copyWith({
     ItemDetailModel? item,
@@ -71,6 +87,7 @@ class ItemDetailState {
     bool? isReporting,
     bool? hasReported,
     bool? aiPhotoConsented,
+    bool? isUpdatingExtraLinks,
   }) {
     return ItemDetailState(
       item: clearItem ? null : item ?? this.item,
@@ -95,6 +112,7 @@ class ItemDetailState {
       isReporting: isReporting ?? this.isReporting,
       hasReported: hasReported ?? this.hasReported,
       aiPhotoConsented: aiPhotoConsented ?? this.aiPhotoConsented,
+      isUpdatingExtraLinks: isUpdatingExtraLinks ?? this.isUpdatingExtraLinks,
     );
   }
 }
@@ -312,6 +330,7 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   Future<bool> updateVisibility(int itemId, bool isPublic) async {
     if (state.isUpdatingVisibility ||
         state.isUpdatingMemo ||
+        state.isUpdatingExtraLinks ||
         state.isDeleting ||
         state.item?.id != itemId) {
       return false;
@@ -352,6 +371,7 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   Future<bool> updateMemo(int itemId, String memo) async {
     if (state.isUpdatingMemo ||
         state.isUpdatingVisibility ||
+        state.isUpdatingExtraLinks ||
         state.isDeleting ||
         state.item?.id != itemId) {
       return false;
@@ -385,9 +405,68 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
     }
   }
 
+  /// TV 추가 링크 전체 목록 수정
+  Future<bool> updateExtraLinks(
+    int itemId,
+    List<ItemExtraLink> extraLinks,
+  ) async {
+    if (state.isUpdatingExtraLinks ||
+        state.isUpdatingMemo ||
+        state.isUpdatingVisibility ||
+        state.isDeleting ||
+        state.item?.id != itemId) {
+      return false;
+    }
+
+    if (extraLinks.length > 10) {
+      state = state.copyWith(errorMessage: '추가 링크는 최대 10개까지 등록할 수 있어요.');
+      return false;
+    }
+
+    final requestId = _requestId;
+
+    state = state.copyWith(isUpdatingExtraLinks: true, clearError: true);
+
+    try {
+      final updatedItem = await _repository.updateExtraLinks(
+        itemId,
+        extraLinks,
+      );
+
+      if (!ref.mounted || requestId != _requestId || state.item?.id != itemId) {
+        return false;
+      }
+
+      final currentItem = state.item!;
+
+      state = state.copyWith(
+        item: updatedItem.copyWith(analysisId: currentItem.analysisId),
+        isUpdatingExtraLinks: false,
+      );
+
+      return true;
+    } catch (e) {
+      if (!ref.mounted || requestId != _requestId || state.item?.id != itemId) {
+        return false;
+      }
+
+      state = state.copyWith(
+        isUpdatingExtraLinks: false,
+        errorMessage: requestErrorMessage(e),
+      );
+
+      return false;
+    }
+  }
+
   /// 삭제 성공 여부 반환
   Future<bool> deleteItem(int itemId) async {
-    if (state.isDeleting || state.item?.id != itemId) {
+    if (state.isDeleting ||
+        state.isUpdatingVisibility ||
+        state.isUpdatingMemo ||
+        state.isUpdatingExtraLinks ||
+        state.isReporting ||
+        state.item?.id != itemId) {
       return false;
     }
 

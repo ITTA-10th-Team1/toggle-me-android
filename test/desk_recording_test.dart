@@ -13,6 +13,8 @@ import 'package:toggle_me/features/item/presentation/item_upload_screen.dart';
 import 'package:toggle_me/features/item/presentation/providers/item_upload_provider.dart';
 import 'package:toggle_me/features/room/data/room_repository.dart';
 import 'package:toggle_me/features/room/domain/room_data.dart';
+import 'package:toggle_me/features/item/model/item_model.dart';
+import 'package:toggle_me/features/item/model/item_extra_link.dart';
 
 class _Tokens extends TokenStorage {
   @override
@@ -29,7 +31,14 @@ class _RoomRepo extends RoomRepository {
     String path, {
     MemberApiSession? session,
   }) async {
+    if (path == '/api/v1/furniture-types') {
+      return [
+        {'id': 126, 'code': 'box'},
+      ];
+    }
+
     expect(path, '/api/v1/rooms');
+
     return empty
         ? []
         : [
@@ -81,6 +90,7 @@ class _Upload extends ItemUploadNotifier {
 
   @override
   Future<bool> submit({
+    List<ItemExtraLink> extraLinks = const [],
     required int furnitureTypeId,
     required String memo,
     required String visibility,
@@ -142,11 +152,11 @@ void main() {
       expect(await c.read(recordingFurnitureProvider.future), {
         'mirror': 71,
         'desk': 103,
-        'box': 4,
+        'box': 126,
       });
     },
   );
-  test('no room does not invent recording IDs', () async {
+  test('no room does not allow furniture recording', () async {
     final c = ProviderContainer.test(
       overrides: [
         recordingRoomRepositoryProvider.overrideWithValue(
@@ -154,6 +164,7 @@ void main() {
         ),
       ],
     );
+
     expect(await c.read(recordingFurnitureProvider.future), isEmpty);
   });
   for (final choice in {'거울': 71, '냉장고': 82, '책상': 103, '상자': 126}.entries) {

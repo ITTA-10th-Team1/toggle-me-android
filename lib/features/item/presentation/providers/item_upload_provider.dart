@@ -11,6 +11,7 @@ import '../../../room/data/room_repository.dart';
 import '../../data/item_recommendation_storage.dart';
 import '../../data/item_repository.dart';
 import '../../model/item_model.dart';
+import '../../model/item_extra_link.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(
@@ -42,6 +43,8 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
     final session = await repo.api.captureSession(isActive: () => ref.mounted);
 
     final rooms = await repo.list('/api/v1/rooms', session: session);
+
+    // 방이 없으면 기존 정책대로 빈 목록 반환
     if (rooms.isEmpty) return {};
 
     final furniture = await repo.furnitureForRoom(
@@ -49,13 +52,23 @@ final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
       session: session,
     );
 
-    final availableFurniture = {
+    final availableFurniture = <String, int>{
       for (final item in furniture)
         if (!item.hidden && !item.isLocalBox) item.code: item.typeId,
     };
 
-    // 상자는 방에 배치하지 않아도 기록할 수 있음.
-    availableFurniture['box'] = 4;
+    // 상자 ID는 서버 카탈로그에서 조회
+    final furnitureTypes = await repo.list(
+      '/api/v1/furniture-types',
+      session: session,
+    );
+
+    for (final type in furnitureTypes) {
+      if (type['code'] == 'box' && type['id'] is num) {
+        availableFurniture['box'] = (type['id'] as num).toInt();
+        break;
+      }
+    }
 
     return availableFurniture;
   },
@@ -275,8 +288,6 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
   }
 
   /// 가구 종류 선택 또는 변경
-
-  /// 가구 종류 선택 또는 변경
   Future<void> selectFurniture(int id, {bool skipAnalysis = false}) async {
     final key = state.imageKey;
 
@@ -440,6 +451,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
     required String memo,
     required String visibility,
     String? linkUrl,
+    List<ItemExtraLink> extraLinks = const [],
   }) async {
     if (state.isSubmitting ||
         state.isCheckingConsent ||
@@ -465,6 +477,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
         memo: memo,
         visibility: visibility,
         tags: state.selectedTags.toList(),
+        extraLinks: extraLinks,
       );
 
       savedItemId = itemId;

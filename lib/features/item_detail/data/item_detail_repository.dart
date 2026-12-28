@@ -4,6 +4,8 @@ import 'item_detail_model.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../item/model/item_extra_link.dart';
+
 class ItemDetailRepository {
   ItemDetailRepository(this._apiClient);
 
@@ -46,6 +48,24 @@ class ItemDetailRepository {
       debugPrint('[AI 추천] 응답 처리 오류: $e');
       rethrow;
     }
+  }
+
+  Future<ItemDetailModel> updateExtraLinks(
+    int itemId,
+    List<ItemExtraLink> extraLinks,
+  ) async {
+    final response = await _apiClient.dio.patch(
+      '/api/v1/items/$itemId',
+      data: {
+        'extraLinks': extraLinks
+            .map((link) => {'url': link.url, 'memo': link.memo})
+            .toList(),
+      },
+    );
+
+    return ItemDetailModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   Future<ItemDetailModel> updateVisibility(
