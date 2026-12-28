@@ -6,6 +6,7 @@ import '../../data/weather_region_models.dart';
 import '../../data/weather_regions.dart';
 
 /// 시·도 → 시·군·구 순서로 고르는 드롭다운 두 개 (가입 마지막 단계, 비회원 시작, 설정 바텀시트 공용)
+/// - 두 목록 모두 가나다순으로 보여줘요.
 /// - 시·도를 바꾸면 시·군·구는 다시 골라야 해요.
 /// - 둘 다 골라야 [onChanged]로 지역을 알려줘요. 하나라도 비면 null이에요.
 class WeatherRegionPicker extends StatefulWidget {
@@ -30,6 +31,13 @@ class WeatherRegionPicker extends StatefulWidget {
 class _WeatherRegionPickerState extends State<WeatherRegionPicker> {
   WeatherProvince? _province;
   WeatherDistrict? _district;
+
+  /// 가나다순 목록. 자료 파일은 기상청 순서 그대로 두고, 보여줄 때만 정렬해요.
+  late final List<WeatherProvince> _provinces = [...widget.provinces]
+    ..sort((a, b) => a.name.compareTo(b.name));
+
+  List<WeatherDistrict> _districtsOf(WeatherProvince province) =>
+      [...province.districts]..sort((a, b) => a.name.compareTo(b.name));
 
   @override
   void initState() {
@@ -70,7 +78,7 @@ class _WeatherRegionPickerState extends State<WeatherRegionPicker> {
         _RegionDropdown<WeatherProvince>(
           hint: '시·도 선택',
           value: _province,
-          items: widget.provinces,
+          items: _provinces,
           labelOf: (p) => p.name,
           onChanged: _selectProvince,
         ),
@@ -78,7 +86,7 @@ class _WeatherRegionPickerState extends State<WeatherRegionPicker> {
         _RegionDropdown<WeatherDistrict>(
           hint: province == null ? '시·도를 먼저 골라주세요' : '시·군·구 선택',
           value: _district,
-          items: province?.districts ?? const [],
+          items: province == null ? const [] : _districtsOf(province),
           labelOf: (d) => d.name,
           // 시·도를 고르기 전에는 눌러도 열리지 않아요.
           onChanged: province == null ? null : _selectDistrict,

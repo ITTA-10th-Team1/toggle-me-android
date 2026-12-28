@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
 import 'package:toggle_me/features/auth/presentation/weather_region_screen.dart';
 import 'package:toggle_me/features/room/data/weather_region_store.dart';
+import 'package:toggle_me/features/settings/data/weather_region_models.dart';
 import 'package:toggle_me/features/settings/data/weather_regions.dart';
 
 void main() {
@@ -60,7 +61,12 @@ void main() {
   Future<void> pick(WidgetTester tester, String hint, String item) async {
     await tester.tap(find.text(hint));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(item).last);
+    // 가나다순이라 아래쪽에 있는 지역은 목록을 내려야 보여요.
+    final menu = find.byType(Scrollable).last;
+    final target = find.descendant(of: menu, matching: find.text(item));
+    await tester.scrollUntilVisible(target, 100, scrollable: menu);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
     await tester.pumpAndSettle();
   }
 
@@ -92,6 +98,29 @@ void main() {
     await pick(tester, '시·군·구 선택', '종로구');
 
     expect(startEnabled(tester), isTrue);
+  });
+
+  testWidgets('시·도와 시·군·구가 가나다순으로 나온다', (tester) async {
+    /// 드롭다운에 들어 있는 지역 이름을 위에서부터
+    List<String> names<T>(String Function(T) nameOf) => [
+      for (final item
+          in tester
+              .widget<DropdownButton<T>>(find.byType(DropdownButton<T>))
+              .items!)
+        nameOf(item.value as T),
+    ];
+
+    await openRegion(tester, WeatherRegionPurpose.signup);
+    final provinces = names<WeatherProvince>((p) => p.name);
+    expect(provinces, hasLength(16));
+    expect(provinces.take(3), ['강원특별자치도', '경기도', '경상남도']);
+    expect(provinces, [...provinces]..sort());
+
+    await pick(tester, '시·도 선택', '서울특별시');
+    final districts = names<WeatherDistrict>((d) => d.name);
+    expect(districts, hasLength(25));
+    expect(districts.take(3), ['강남구', '강동구', '강북구']);
+    expect(districts, [...districts]..sort());
   });
 
   testWidgets('시·도를 바꾸면 시·군·구를 다시 골라야 한다', (tester) async {
