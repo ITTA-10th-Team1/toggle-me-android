@@ -570,7 +570,6 @@ class _FurniturePanel extends StatelessWidget {
                                 ? (hidden ? restoreTarget : removeTarget)
                                 : null,
                             catalog: catalog,
-                            fixed: item.code == 'box',
                             selected: selected == item.code,
                             onSelect: hidden || onSelect == null
                                 ? null
@@ -599,13 +598,12 @@ class _FurnitureTile extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.hidden,
-    required this.fixed,
     this.onToggle,
   });
   final RoomFurnitureCatalog catalog;
   final bool selected;
   final VoidCallback? onSelect;
-  final bool hidden, fixed;
+  final bool hidden;
   final VoidCallback? onToggle;
 
   @override
@@ -642,16 +640,6 @@ class _FurnitureTile extends StatelessWidget {
                   ),
                 ),
               ),
-              if (fixed)
-                const Positioned(
-                  left: 6,
-                  top: 6,
-                  child: Icon(
-                    Icons.lock_outline,
-                    size: 12,
-                    semanticLabel: '위치 고정',
-                  ),
-                ),
               Positioned(
                 top: -10,
                 right: -10,

@@ -23,9 +23,15 @@ import 'room_mood_hashtags.dart';
 import 'room_screen.dart';
 
 class MemberRoomScreen extends StatefulWidget {
-  const MemberRoomScreen({super.key, this.repository, this.guideProgress});
+  const MemberRoomScreen({
+    super.key,
+    this.repository,
+    this.guideProgress,
+    this.tutorialReplay,
+  });
   final RoomRepository? repository;
   final GuideProgressStore? guideProgress;
+  final TutorialReplayRequest? tutorialReplay;
   @override
   State<MemberRoomScreen> createState() => _MemberRoomScreenState();
 }
@@ -209,14 +215,21 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
             : _run?.typeId;
         loading = false;
       });
-      if (!guideChecked) {
-        guideChecked = true;
-        final completed = await guideProgress.hasCompleted(memberId!);
+      final replay = widget.tutorialReplay;
+      if (!guideChecked || replay?.pending == true) {
+        final shouldOpen =
+            replay?.pending == true ||
+            (!guideChecked && !await guideProgress.hasCompleted(account));
         if (!mounted || request != generation) return;
-        if (!completed) {
+        guideChecked = true;
+        if (shouldOpen) {
           await WidgetsBinding.instance.endOfFrame;
-          if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-            await showGuide();
+          if (mounted &&
+              request == generation &&
+              ModalRoute.isCurrentOf(context) == true) {
+            final isReplay = replay?.pending == true;
+            replay?.pending = false;
+            await showGuide(initial: !isReplay);
           }
         }
       }
@@ -353,21 +366,30 @@ class _MemberRoomScreenState extends State<MemberRoomScreen>
     }
   }
 
-  Future<void> showGuide() async {
+  Future<void> showGuide({bool initial = false}) async {
     if (guideOpen || memberId == null) return;
     guideOpen = true;
     final account = memberId!;
     try {
+      final canReplayRoomEdit =
+          !initial && await guideProgress.hasCompletedRoomEdit(account);
+      if (!mounted ||
+          memberId != account ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       await showUsageGuide(
         context,
         nickname: nickname,
         onComplete: () => _endGuide(),
-        onRoomEdit: () {
-          final data = room;
-          if (mounted && memberId == account && data != null) {
-            unawaited(editRoom(data, replayGuide: true));
-          }
-        },
+        onRoomEdit: !canReplayRoomEdit
+            ? null
+            : () {
+                final data = room;
+                if (mounted && memberId == account && data != null) {
+                  unawaited(editRoom(data, replayGuide: true));
+                }
+              },
         onStart: () {
           if (!mounted || account != memberId) return;
           setState(() {

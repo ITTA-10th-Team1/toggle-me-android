@@ -255,6 +255,8 @@ class RoomModelViewState extends State<RoomModelView> {
             maxCameraOrbit: RoomCameraConfig.orbit,
             interactionPrompt: InteractionPrompt.none,
             relatedCss: 'model-viewer { touch-action: none; }',
+            // The Flutter overlay already shows the room's loading state.
+            innerModelViewerHtml: '<div slot="progress-bar"></div>',
             javascriptChannels: {
               if (widget.editing)
                 JavascriptChannel(

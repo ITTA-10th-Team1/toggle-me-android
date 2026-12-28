@@ -16,6 +16,8 @@ import 'package:toggle_me/features/guide/presentation/usage_guide_screen.dart';
 Future<void> openGuide(
   WidgetTester tester, {
   Future<void> Function()? complete,
+  VoidCallback? onStart,
+  VoidCallback? onRoomEdit,
   String nickname = '테스터',
   double textScale = 1,
 }) async {
@@ -33,6 +35,8 @@ Future<void> openGuide(
             onPressed: () => showUsageGuide(
               context,
               onComplete: complete,
+              onStart: onStart,
+              onRoomEdit: onRoomEdit,
               nickname: nickname,
             ),
             child: const Text('가이드 열기'),
@@ -89,6 +93,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(completed, 1);
     expect(find.text('가이드 열기'), findsOneWidget);
+  });
+
+  testWidgets('first guide choice hides the room edit replay action', (
+    tester,
+  ) async {
+    var started = false;
+    await openGuide(tester, onStart: () => started = true);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text(i == 3 ? '이해했어요' : '다음'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('혼자 둘러보기'), findsOneWidget);
+    expect(find.text('같이 해보기'), findsOneWidget);
+    expect(find.text('방 편집 튜토리얼 다시 보기'), findsNothing);
+    await tester.tap(find.text('같이 해보기'));
+    await tester.pumpAndSettle();
+    expect(started, isTrue);
+  });
+
+  testWidgets('completed room edit guide can be replayed when offered', (
+    tester,
+  ) async {
+    var replayed = false;
+    await openGuide(tester, onStart: () {}, onRoomEdit: () => replayed = true);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text(i == 3 ? '이해했어요' : '다음'));
+      await tester.pumpAndSettle();
+    }
+    final replay = find.text('방 편집 튜토리얼 다시 보기');
+    expect(replay, findsOneWidget);
+    await tester.tap(replay);
+    await tester.pumpAndSettle();
+    expect(replayed, isTrue);
   });
 
   testWidgets('leaving an incomplete guide does not mark it completed', (

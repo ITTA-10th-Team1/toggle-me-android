@@ -38,6 +38,7 @@ void main() {
       expect(rect.bottom, closeTo(248, .01));
       await tester.tap(find.byKey(rotate));
       final move = find.bySemanticsLabel('가구 이동');
+      final moveIcon = tester.getRect(find.byIcon(Icons.open_with_rounded));
       final drag = await tester.startGesture(tester.getCenter(move));
       await drag.moveBy(const Offset(25, 8));
       await drag.up();
@@ -48,9 +49,19 @@ void main() {
         'handleEnd',
       ]);
       expect(commands[2].$2, const Offset(25, 8));
+      commands.clear();
       await show(fixed: true);
       expect(find.byKey(rotate), findsOneWidget);
       expect(move, findsNothing);
+      final lock = find.byIcon(Icons.lock_outline);
+      expect(lock, findsOneWidget);
+      expect(tester.getRect(lock), moveIcon);
+      final lockedDrag = await tester.startGesture(tester.getCenter(lock));
+      await lockedDrag.moveBy(const Offset(25, 8));
+      await lockedDrag.up();
+      expect(commands, isEmpty);
+      await tester.tap(find.byKey(rotate));
+      expect(commands.map((command) => command.$1), ['rotate']);
       expect(find.text('상자 · 위치 고정'), findsOneWidget);
     },
   );
