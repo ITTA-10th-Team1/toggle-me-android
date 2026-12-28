@@ -82,7 +82,30 @@ class _RoomEditControlsState extends State<RoomEditControls> {
               ),
             ),
           ),
-          if (!widget.fixed)
+          if (widget.fixed)
+            Positioned(
+              left: moveLeft,
+              top: moveTop,
+              child: Tooltip(
+                message: '상자는 이동할 수 없어요',
+                child: Semantics(
+                  label: '상자 이동 잠금',
+                  enabled: false,
+                  child: const AbsorbPointer(
+                    child: SizedBox.square(
+                      dimension: tap,
+                      child: Center(
+                        child: _ControlIcon(
+                          icon: Icons.lock_outline,
+                          filled: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
             Positioned(
               left: moveLeft,
               top: moveTop,

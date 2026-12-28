@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_notice.dart';
-import '../../guide/presentation/usage_guide_screen.dart';
+import '../../guide/presentation/tutorial_run.dart';
 import '../data/models/my_page_data.dart';
 import '../data/models/my_profile.dart';
 import '../data/my_page_service.dart';
@@ -229,7 +229,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
           const SizedBox(height: 12),
           _CategoryGrid(categories: data.categories, onTap: _openCategory),
           const SizedBox(height: 24),
-          _TutorialRow(onTap: () => showUsageGuide(context)),
+          _TutorialRow(
+            onTap: () =>
+                context.go(AppRoutes.room, extra: TutorialReplayRequest()),
+          ),
         ],
       ),
     );

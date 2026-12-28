@@ -504,6 +504,13 @@ void main() {
           child: MaterialApp.router(
             theme: AppTheme.lightTheme,
             routerConfig: router,
+            builder: exitDuringAnalysis
+                ? (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(disableAnimations: true),
+                    child: child!,
+                  )
+                : null,
           ),
         ),
       );
@@ -524,7 +531,24 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('2/11'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      final coachIndicator = find.byWidgetPredicate(
+        (widget) =>
+            widget is CircularProgressIndicator && widget.strokeWidth == 2,
+      );
+      expect(coachIndicator, findsOneWidget);
+      expect(
+        tester.widget<CircularProgressIndicator>(coachIndicator).value,
+        isNull,
+      );
+      final indicatorPaint = find.descendant(
+        of: coachIndicator,
+        matching: find.byType(CustomPaint),
+      );
+      final before = tester.widget<CustomPaint>(indicatorPaint).painter!;
+      await tester.pump(const Duration(milliseconds: 120));
+      final after = tester.widget<CustomPaint>(indicatorPaint).painter!;
+      expect(after.shouldRepaint(before), isTrue);
+      expect(find.byIcon(Icons.more_horiz), findsNothing);
       expect(
         tester
             .widget<TextButton>(find.widgetWithText(TextButton, '다음'))

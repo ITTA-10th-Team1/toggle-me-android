@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:toggle_me/app/router/app_routes.dart';
+import 'package:toggle_me/features/guide/presentation/tutorial_run.dart';
 import 'package:toggle_me/features/mypage/data/models/my_page_data.dart';
 import 'package:toggle_me/features/mypage/data/models/my_profile.dart';
 import 'package:toggle_me/features/mypage/data/my_page_service.dart';
@@ -61,7 +62,11 @@ void main() {
       routes: [
         GoRoute(
           path: AppRoutes.room,
-          builder: (context, state) => const Scaffold(body: Text('ROOM')),
+          builder: (context, state) => Scaffold(
+            body: Text(
+              state.extra is TutorialReplayRequest ? 'ROOM GUIDE' : 'ROOM',
+            ),
+          ),
         ),
         GoRoute(
           path: AppRoutes.mypage,
@@ -109,6 +114,22 @@ void main() {
   }
 
   group('마이페이지', () {
+    for (final location in [AppRoutes.mypage, AppRoutes.mypageFromSettings]) {
+      testWidgets('튜토리얼 다시 보기는 방에 실습 재시작을 요청한다: $location', (tester) async {
+        await openMyPage(
+          tester,
+          _FakeMyPageService(_data()),
+          location: location,
+        );
+
+        await tester.ensureVisible(find.text('튜토리얼 다시 보기'));
+        await tester.tap(find.text('튜토리얼 다시 보기'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('ROOM GUIDE'), findsOneWidget);
+      });
+    }
+
     testWidgets('닉네임, 해시태그 10개, 기록 수를 보여준다', (tester) async {
       await openMyPage(tester, _FakeMyPageService(_data()));
 

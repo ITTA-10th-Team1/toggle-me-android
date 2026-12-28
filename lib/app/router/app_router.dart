@@ -107,7 +107,12 @@ final GoRouter appRouter = GoRouter(
         const demo = bool.fromEnvironment('ROOM_DEMO_ENTRY');
 
         if (!guest && !demo) {
-          return const MemberRoomScreen();
+          final extra = state.extra;
+          final replay = extra is TutorialReplayRequest ? extra : null;
+          return MemberRoomScreen(
+            key: replay == null ? null : ObjectKey(replay),
+            tutorialReplay: replay,
+          );
         }
 
         final moodHashtags = demo

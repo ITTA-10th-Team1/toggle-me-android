@@ -384,15 +384,11 @@ class _CoachCard extends StatelessWidget {
                         Expanded(child: message),
                         if (step.busy) ...[
                           const SizedBox(width: 10),
-                          ExcludeSemantics(
-                            child: MediaQuery.disableAnimationsOf(context)
-                                ? const Icon(Icons.more_horiz, size: 18)
-                                : const SizedBox.square(
-                                    dimension: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
+                          const ExcludeSemantics(
+                            child: SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
                           ),
                         ],
                       ],
