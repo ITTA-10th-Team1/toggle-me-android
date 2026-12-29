@@ -43,18 +43,25 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   void _expandTutorialRecord() {
     if (_isRecommendationExpanded) return;
 
+    final detailState = ref.read(itemDetailProvider);
+
+    if (!detailState.isAiConsentLoaded) return;
+
     setState(() => _isRecommendationExpanded = true);
 
-    if (_fridge) {
+    if (_fridge && detailState.aiPhotoConsented) {
       ref.read(itemDetailProvider.notifier).fetchRecommendations(widget.itemId);
     }
   }
 
   CoachStep? _coach(ItemDetailState state) {
     final item = state.item;
-    if (widget.tutorial == null || item == null) return null;
 
-    final showAiRecommendations = _hasRecommendations;
+    if (widget.tutorial == null || item == null || !state.isAiConsentLoaded) {
+      return null;
+    }
+
+    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
 
     if (!showAiRecommendations) {
       if (!_isRecommendationExpanded) {
@@ -69,7 +76,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       return CoachStep(
         11,
         _recommendation,
-        '사진과 메모, 선택한 태그를\n여기서 다시 볼 수 있어요.',
+        state.aiPhotoConsented
+            ? '사진과 메모, 선택한 태그를\n여기서 다시 볼 수 있어요.'
+            : '사진과 메모를\n여기서 다시 볼 수 있어요.',
         above: true,
         action: '완료',
         onNext: _leaveTutorial,
@@ -243,7 +252,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               children: [
                 _buildHeader(state.isDeleting),
                 Expanded(child: _buildBody(state)),
-                if (state.item != null)
+                if (state.item != null &&
+                    (widget.tutorial == null || state.isAiConsentLoaded))
                   Container(
                     color: AppColors.background,
                     child: _buildBottomButtons(state.isDeleting),
@@ -316,7 +326,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     final item = state.item!;
 
-    final showAiRecommendations = _hasRecommendations;
+    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
 
     if (widget.tutorial != null) {
       return SingleChildScrollView(
@@ -345,10 +355,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 children: [
                   if (!showAiRecommendations)
                     InkWell(
-                      onTap: () => setState(
-                        () => _isRecommendationExpanded =
-                            !_isRecommendationExpanded,
-                      ),
+                      onTap: state.isAiConsentLoaded
+                          ? () => setState(
+                              () => _isRecommendationExpanded =
+                                  !_isRecommendationExpanded,
+                            )
+                          : null,
                       child: _guidedHeader(null),
                     ),
                   if (showAiRecommendations || _isRecommendationExpanded) ...[
@@ -367,7 +379,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                         style: AppTextStyles.body2,
                       ),
                     ),
-                    if (item.tags.isNotEmpty)
+                    if (state.aiPhotoConsented && item.tags.isNotEmpty)
                       Text(
                         item.tags
                             .map((tag) => tag.startsWith('#') ? tag : '#$tag')
@@ -412,14 +424,20 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             const SizedBox(height: 18),
           ],
 
-          _buildRecommendationSection(item.furnitureTypeId, item.id, state),
-          const SizedBox(height: 18),
+          // AI 분석 동의 시에만 관련 아이템 추천 표시
+          if (state.aiPhotoConsented) ...[
+            _buildRecommendationSection(item.furnitureTypeId, item.id, state),
+            const SizedBox(height: 18),
+          ],
 
           _buildMemoSection(item.memo),
           const SizedBox(height: 18),
 
-          _buildTagSection(item.tags),
-          const SizedBox(height: 18),
+          // AI 분석 동의 상태에 따른 태그 및 안내 문구
+          if (state.aiPhotoConsented)
+            _buildTagSection(item.tags)
+          else if (state.isAiConsentLoaded)
+            _buildAiConsentNotice(),
         ],
       ),
     );
@@ -996,6 +1014,24 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     setState(() {});
     return success;
+  }
+
+  Widget _buildAiConsentNotice() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Center(
+        child: Text(
+          '설정에서 AI 분석을 켜서 다양한 기능을 활용해보세요.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildTagSection(List<String> tags) {
