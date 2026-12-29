@@ -43,18 +43,23 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   void _expandTutorialRecord() {
     if (_isRecommendationExpanded) return;
 
-    final aiPhotoConsented = ref.read(itemDetailProvider).aiPhotoConsented;
+    final detailState = ref.read(itemDetailProvider);
+
+    if (!detailState.isAiConsentLoaded) return;
 
     setState(() => _isRecommendationExpanded = true);
 
-    if (_fridge && aiPhotoConsented) {
+    if (_fridge && detailState.aiPhotoConsented) {
       ref.read(itemDetailProvider.notifier).fetchRecommendations(widget.itemId);
     }
   }
 
   CoachStep? _coach(ItemDetailState state) {
     final item = state.item;
-    if (widget.tutorial == null || item == null) return null;
+
+    if (widget.tutorial == null || item == null || !state.isAiConsentLoaded) {
+      return null;
+    }
 
     final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
 
@@ -247,7 +252,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               children: [
                 _buildHeader(state.isDeleting),
                 Expanded(child: _buildBody(state)),
-                if (state.item != null)
+                if (state.item != null &&
+                    (widget.tutorial == null || state.isAiConsentLoaded))
                   Container(
                     color: AppColors.background,
                     child: _buildBottomButtons(state.isDeleting),
@@ -349,10 +355,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 children: [
                   if (!showAiRecommendations)
                     InkWell(
-                      onTap: () => setState(
-                        () => _isRecommendationExpanded =
-                            !_isRecommendationExpanded,
-                      ),
+                      onTap: state.isAiConsentLoaded
+                          ? () => setState(
+                              () => _isRecommendationExpanded =
+                                  !_isRecommendationExpanded,
+                            )
+                          : null,
                       child: _guidedHeader(null),
                     ),
                   if (showAiRecommendations || _isRecommendationExpanded) ...[
@@ -428,7 +436,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           // AI 분석 동의 상태에 따른 태그 및 안내 문구
           if (state.aiPhotoConsented)
             _buildTagSection(item.tags)
-          else
+          else if (state.isAiConsentLoaded)
             _buildAiConsentNotice(),
         ],
       ),

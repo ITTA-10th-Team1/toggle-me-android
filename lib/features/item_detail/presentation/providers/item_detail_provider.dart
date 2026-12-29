@@ -45,6 +45,7 @@ class ItemDetailState {
     this.isReporting = false,
     this.hasReported = false,
     this.aiPhotoConsented = false,
+    this.isAiConsentLoaded = false,
   });
 
   final ItemDetailModel? item;
@@ -65,6 +66,7 @@ class ItemDetailState {
   final bool hasReported;
   final bool aiPhotoConsented;
   final bool isUpdatingExtraLinks;
+  final bool isAiConsentLoaded;
 
   ItemDetailState copyWith({
     ItemDetailModel? item,
@@ -88,6 +90,7 @@ class ItemDetailState {
     bool? hasReported,
     bool? aiPhotoConsented,
     bool? isUpdatingExtraLinks,
+    bool? isAiConsentLoaded,
   }) {
     return ItemDetailState(
       item: clearItem ? null : item ?? this.item,
@@ -113,6 +116,7 @@ class ItemDetailState {
       hasReported: hasReported ?? this.hasReported,
       aiPhotoConsented: aiPhotoConsented ?? this.aiPhotoConsented,
       isUpdatingExtraLinks: isUpdatingExtraLinks ?? this.isUpdatingExtraLinks,
+      isAiConsentLoaded: isAiConsentLoaded ?? this.isAiConsentLoaded,
     );
   }
 }
@@ -152,7 +156,11 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
       if (!ref.mounted || requestId != _requestId) return;
 
       // 상세 정보는 동의 여부와 관계없이 먼저 표시
-      state = ItemDetailState(item: item, aiPhotoConsented: false);
+      state = ItemDetailState(
+        item: item,
+        aiPhotoConsented: false,
+        isAiConsentLoaded: false,
+      );
 
       // 동의 상태는 별도로 조회
       try {
@@ -162,12 +170,16 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
 
         state = state.copyWith(
           aiPhotoConsented: consentStatus?.aiPhotoConsented == true,
+          isAiConsentLoaded: true,
         );
       } catch (_) {
         // 동의 조회 실패 시 AI 분석 관련 기능만 비활성화
         if (!ref.mounted || requestId != _requestId) return;
 
-        state = state.copyWith(aiPhotoConsented: false);
+        state = state.copyWith(
+          aiPhotoConsented: false,
+          isAiConsentLoaded: true,
+        );
       }
     } catch (e) {
       if (!ref.mounted || requestId != _requestId) return;

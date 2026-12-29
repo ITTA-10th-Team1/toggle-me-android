@@ -131,6 +131,7 @@ class _Detail extends ItemDetailNotifier {
   Future<void> fetchDetail(int itemId) async {
     state = ItemDetailState(
       aiPhotoConsented: true,
+      isAiConsentLoaded: true,
       item: ItemDetailModel(
         id: itemId,
         furnitureTypeId: 2,
