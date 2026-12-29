@@ -412,14 +412,20 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             const SizedBox(height: 18),
           ],
 
-          _buildRecommendationSection(item.furnitureTypeId, item.id, state),
-          const SizedBox(height: 18),
+          // AI 분석 동의 시에만 관련 아이템 추천 표시
+          if (state.aiPhotoConsented) ...[
+            _buildRecommendationSection(item.furnitureTypeId, item.id, state),
+            const SizedBox(height: 18),
+          ],
 
           _buildMemoSection(item.memo),
           const SizedBox(height: 18),
 
-          _buildTagSection(item.tags),
-          const SizedBox(height: 18),
+          // AI 분석 동의 상태에 따른 태그 및 안내 문구
+          if (state.aiPhotoConsented)
+            _buildTagSection(item.tags)
+          else
+            _buildAiConsentNotice(),
         ],
       ),
     );
@@ -996,6 +1002,24 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     setState(() {});
     return success;
+  }
+
+  Widget _buildAiConsentNotice() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Center(
+        child: Text(
+          '설정에서 AI 분석을 켜서 다양한 기능을 활용해보세요.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildTagSection(List<String> tags) {

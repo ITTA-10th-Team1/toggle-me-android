@@ -1249,7 +1249,22 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       children: [
         Row(
           children: [
-            Expanded(child: _sectionTitle(aiConsented ? 'AI가 추천하는 태그' : '태그')),
+            Expanded(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _sectionTitle(aiConsented ? 'AI가 추천하는 태그' : '태그'),
+                  if (state.isGeneratingTags) ...[
+                    const SizedBox(width: 8),
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             if (aiConsented &&
                 state.analysisId != null &&
                 state.analysisStatus == 'COMPLETED' &&
