@@ -182,12 +182,16 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   /// 로컬에 저장된 거울 검색어 조회
 
   Future<void> fetchSearchQueries(int itemId) async {
+    if (!state.aiPhotoConsented || state.item?.id != itemId) {
+      return;
+    }
+
     try {
       final queries = await ItemRecommendationStorage().getSearchQueries(
         itemId,
       );
 
-      if (!ref.mounted || state.item?.id != itemId) {
+      if (!ref.mounted || !state.aiPhotoConsented || state.item?.id != itemId) {
         return;
       }
 
@@ -200,7 +204,9 @@ class ItemDetailNotifier extends Notifier<ItemDetailState> {
   /// 냉장고 기록 기반 AI 음식 추천
   /// 냉장고 또는 책장 기록 기반 AI 추천
   Future<void> fetchRecommendations(int itemId) async {
-    if (state.isLoadingRecommendations ||
+    if (!state.aiPhotoConsented ||
+        state.item?.id != itemId ||
+        state.isLoadingRecommendations ||
         state.hasLoadedRecommendations ||
         state.isDeleting) {
       return;

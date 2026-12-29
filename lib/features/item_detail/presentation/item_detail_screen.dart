@@ -43,9 +43,11 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   void _expandTutorialRecord() {
     if (_isRecommendationExpanded) return;
 
+    final aiPhotoConsented = ref.read(itemDetailProvider).aiPhotoConsented;
+
     setState(() => _isRecommendationExpanded = true);
 
-    if (_fridge) {
+    if (_fridge && aiPhotoConsented) {
       ref.read(itemDetailProvider.notifier).fetchRecommendations(widget.itemId);
     }
   }
@@ -54,7 +56,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     final item = state.item;
     if (widget.tutorial == null || item == null) return null;
 
-    final showAiRecommendations = _hasRecommendations;
+    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
 
     if (!showAiRecommendations) {
       if (!_isRecommendationExpanded) {
@@ -69,7 +71,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       return CoachStep(
         11,
         _recommendation,
-        '사진과 메모, 선택한 태그를\n여기서 다시 볼 수 있어요.',
+        state.aiPhotoConsented
+            ? '사진과 메모, 선택한 태그를\n여기서 다시 볼 수 있어요.'
+            : '사진과 메모를\n여기서 다시 볼 수 있어요.',
         above: true,
         action: '완료',
         onNext: _leaveTutorial,
@@ -316,7 +320,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
     final item = state.item!;
 
-    final showAiRecommendations = _hasRecommendations;
+    final showAiRecommendations = state.aiPhotoConsented && _hasRecommendations;
 
     if (widget.tutorial != null) {
       return SingleChildScrollView(
@@ -367,7 +371,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                         style: AppTextStyles.body2,
                       ),
                     ),
-                    if (item.tags.isNotEmpty)
+                    if (state.aiPhotoConsented && item.tags.isNotEmpty)
                       Text(
                         item.tags
                             .map((tag) => tag.startsWith('#') ? tag : '#$tag')
