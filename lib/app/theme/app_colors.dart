@@ -64,4 +64,15 @@ abstract final class AppColors {
 
   // 연한 주황 버튼 배경 (놀러가기 등)
   static const Color primaryLight = Color(0xFFFCDCC6);
+
+  // 무드캘린더
+  static const Color calendarSunday = Color(0xFFE5484D);
+  static const Color calendarSaturday = Color(0xFF3B82F6);
+  static const Color calendarCaption = Color(0xFF8C8C8C);
+  static const Color calendarFuture = Color(0xFFC7C0B8);
+  static const Color calendarTag = Color(0xFF4B4540);
+  static const Color calendarBadge = Color(0xFF434343);
+  static const Color calendarChipBorder = Color(0xFFF0EAE0);
+  static const Color calendarBarrier = Color(0x6B000000);
+  static const Color photoPlaceholder = Color(0xFFD9D9D9);
 }

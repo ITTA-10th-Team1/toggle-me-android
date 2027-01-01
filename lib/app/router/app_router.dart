@@ -34,6 +34,7 @@ import '../../features/settings/presentation/password_change_screen.dart';
 import '../../features/settings/presentation/policy_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/web_account_delete_screen.dart';
+import '../../features/calendar/presentation/calendar_screen.dart';
 import 'app_routes.dart';
 
 final GoRouter appRouter = GoRouter(
@@ -235,10 +236,7 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: AppRoutes.calendar,
-      builder: (context, state) => const DevPlaceholderScreen(
-        title: '월별무드 캘린더',
-        description: '캘린더 기능 준비 중',
-      ),
+      builder: (context, state) => const CalendarScreen(),
     ),
 
     GoRoute(
