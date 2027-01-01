@@ -9,6 +9,7 @@ class FeedRepository {
   /// 가구별 또는 전체 내 기록 조회
   Future<List<ItemFeedModel>> getAllItems({
     int? furnitureTypeId,
+    int floorNumber = 1,
     String sort = 'LATEST',
     int? cursor,
   }) async {
@@ -16,6 +17,7 @@ class FeedRepository {
       furnitureTypeId == null ? '/api/v1/items/all' : '/api/v1/items/feed',
       queryParameters: {
         'furnitureTypeId': ?furnitureTypeId,
+        if (furnitureTypeId != null) 'floorNumber': floorNumber,
         'sort': sort,
         'cursor': ?cursor,
       },

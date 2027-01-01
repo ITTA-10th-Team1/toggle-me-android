@@ -49,6 +49,7 @@ class _RoomRepo extends RoomRepository {
   @override
   Future<List<RoomFurniture>> furnitureForRoom(
     int id, {
+    int floorNumber = 1,
     MemberApiSession? session,
   }) async {
     expect(id, 83);
@@ -92,6 +93,7 @@ class _Upload extends ItemUploadNotifier {
   Future<bool> submit({
     List<ItemExtraLink> extraLinks = const [],
     required int furnitureTypeId,
+    int floorNumber = 1,
     required String memo,
     required String visibility,
     String? linkUrl,
@@ -149,7 +151,7 @@ void main() {
           recordingRoomRepositoryProvider.overrideWithValue(_RoomRepo()),
         ],
       );
-      expect(await c.read(recordingFurnitureProvider.future), {
+      expect(await c.read(recordingFurnitureProvider(1).future), {
         'mirror': 71,
         'desk': 103,
         'box': 126,
@@ -165,7 +167,7 @@ void main() {
       ],
     );
 
-    expect(await c.read(recordingFurnitureProvider.future), isEmpty);
+    expect(await c.read(recordingFurnitureProvider(1).future), isEmpty);
   });
   for (final choice in {'거울': 71, '냉장고': 82, '책상': 103, '상자': 126}.entries) {
     testWidgets(
@@ -175,7 +177,7 @@ void main() {
         final c = ProviderContainer.test(
           overrides: [
             recordingFurnitureProvider.overrideWith(
-              (ref) async => {
+              (ref, floorNumber) async => {
                 'mirror': 71,
                 'fridge': 82,
                 'desk': 103,
@@ -212,7 +214,7 @@ void main() {
       final container = ProviderContainer.test(
         overrides: [
           recordingFurnitureProvider.overrideWith(
-            (ref) async => {'mirror': 71, 'desk': 103},
+            (ref, floorNumber) async => {'mirror': 71, 'desk': 103},
           ),
           itemUploadProvider.overrideWith(() => upload),
         ],
@@ -263,7 +265,7 @@ void main() {
       final c = ProviderContainer.test(
         overrides: [
           recordingFurnitureProvider.overrideWith(
-            (ref) async => {'mirror': 71, 'fridge': 82},
+            (ref, floorNumber) async => {'mirror': 71, 'fridge': 82},
           ),
           itemUploadProvider.overrideWith(() => upload),
         ],

@@ -11,7 +11,13 @@ import 'providers/feed_provider.dart';
 import '../../../app/router/app_routes.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
-  const FeedScreen({super.key, required this.furnitureTypeId, this.tutorial});
+  const FeedScreen({
+    super.key,
+    required this.furnitureTypeId,
+    this.floorNumber = 1,
+    this.tutorial,
+  });
+  final int floorNumber;
   final TutorialRun? tutorial;
 
   final int furnitureTypeId;
@@ -54,7 +60,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
       await ref
           .read(feedProvider.notifier)
-          .fetchInitial(furnitureTypeId: widget.furnitureTypeId);
+          .fetchInitial(
+            furnitureTypeId: widget.furnitureTypeId,
+            floorNumber: widget.floorNumber,
+          );
 
       if (mounted) {
         _loadMoreIfNeeded();
@@ -418,7 +427,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               height: 53,
               child: ElevatedButton(
                 onPressed: () {
-                  context.push(AppRoutes.itemCreate);
+                  context.push(
+                    '${AppRoutes.itemCreate}?floorNumber=${widget.floorNumber}',
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.roomAccent,

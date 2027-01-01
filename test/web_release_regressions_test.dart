@@ -96,6 +96,7 @@ class _ItemRepository extends ItemRepository {
     required String imageKey,
     String? linkUrl,
     required int furnitureTypeId,
+    int floorNumber = 1,
     required String memo,
     required String visibility,
     required List<String> tags,

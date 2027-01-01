@@ -167,24 +167,34 @@ final GoRouter appRouter = GoRouter(
         final id = int.tryParse(
           state.uri.queryParameters['furnitureTypeId'] ?? '',
         );
-        if (id == null || id <= 0) return _invalidLink(context);
+        final floorNumber = _floorNumber(state);
+        if (id == null || id <= 0 || floorNumber == null) {
+          return _invalidLink(context);
+        }
         return FeedScreen(
           tutorial: state.extra is TutorialRun
               ? state.extra as TutorialRun
               : null,
-          key: ValueKey(id),
+          key: ValueKey((id, floorNumber)),
           furnitureTypeId: id,
+          floorNumber: floorNumber,
         );
       },
     ),
 
     GoRoute(
       path: AppRoutes.itemCreate,
-      builder: (context, state) => ItemUploadScreen(
-        tutorial: state.extra is TutorialRun
-            ? state.extra as TutorialRun
-            : null,
-      ),
+      builder: (context, state) {
+        final floorNumber = _floorNumber(state);
+        if (floorNumber == null) return _invalidLink(context);
+        return ItemUploadScreen(
+          key: ValueKey(floorNumber),
+          floorNumber: floorNumber,
+          tutorial: state.extra is TutorialRun
+              ? state.extra as TutorialRun
+              : null,
+        );
+      },
     ),
 
     GoRoute(
@@ -317,6 +327,14 @@ final GoRouter appRouter = GoRouter(
     ),
   ),
 );
+
+/// 층을 안 보내면 1층. 숫자가 아니거나 1보다 작으면 null.
+int? _floorNumber(GoRouterState state) {
+  final raw = state.uri.queryParameters['floorNumber'];
+  if (raw == null) return 1;
+  final value = int.tryParse(raw);
+  return value == null || value < 1 ? null : value;
+}
 
 Widget _invalidLink(BuildContext context) => Scaffold(
   body: Center(

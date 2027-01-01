@@ -37,42 +37,44 @@ final recordingRoomRepositoryProvider = Provider<RoomRepository>(
   (ref) => RoomRepository(memberApi),
 );
 
-final recordingFurnitureProvider = FutureProvider.autoDispose<Map<String, int>>(
-  (ref) async {
-    final repo = ref.watch(recordingRoomRepositoryProvider);
-    final session = await repo.api.captureSession(isActive: () => ref.mounted);
+final recordingFurnitureProvider = FutureProvider.autoDispose
+    .family<Map<String, int>, int>((ref, floorNumber) async {
+      final repo = ref.watch(recordingRoomRepositoryProvider);
+      final session = await repo.api.captureSession(
+        isActive: () => ref.mounted,
+      );
 
-    final rooms = await repo.list('/api/v1/rooms', session: session);
+      final rooms = await repo.list('/api/v1/rooms', session: session);
 
-    // 방이 없으면 기존 정책대로 빈 목록 반환
-    if (rooms.isEmpty) return {};
+      // 방이 없으면 기존 정책대로 빈 목록 반환
+      if (rooms.isEmpty) return {};
 
-    final furniture = await repo.furnitureForRoom(
-      (rooms.first['id'] as num).toInt(),
-      session: session,
-    );
+      final furniture = await repo.furnitureForRoom(
+        (rooms.first['id'] as num).toInt(),
+        floorNumber: floorNumber,
+        session: session,
+      );
 
-    final availableFurniture = <String, int>{
-      for (final item in furniture)
-        if (!item.hidden && !item.isLocalBox) item.code: item.typeId,
-    };
+      final availableFurniture = <String, int>{
+        for (final item in furniture)
+          if (!item.hidden && !item.isLocalBox) item.code: item.typeId,
+      };
 
-    // 상자 ID는 서버 카탈로그에서 조회
-    final furnitureTypes = await repo.list(
-      '/api/v1/furniture-types',
-      session: session,
-    );
+      // 상자 ID는 서버 카탈로그에서 조회
+      final furnitureTypes = await repo.list(
+        '/api/v1/furniture-types',
+        session: session,
+      );
 
-    for (final type in furnitureTypes) {
-      if (type['code'] == 'box' && type['id'] is num) {
-        availableFurniture['box'] = (type['id'] as num).toInt();
-        break;
+      for (final type in furnitureTypes) {
+        if (type['code'] == 'box' && type['id'] is num) {
+          availableFurniture['box'] = (type['id'] as num).toInt();
+          break;
+        }
       }
-    }
 
-    return availableFurniture;
-  },
-);
+      return availableFurniture;
+    });
 
 final itemRecommendationStorageProvider = Provider<ItemRecommendationStorage>(
   (ref) => ItemRecommendationStorage(),
@@ -448,6 +450,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
   /// 공통 아이템 등록
   Future<bool> submit({
     required int furnitureTypeId,
+    int floorNumber = 1,
     required String memo,
     required String visibility,
     String? linkUrl,
@@ -474,6 +477,7 @@ class ItemUploadNotifier extends Notifier<ItemUploadState> {
         imageKey: imageKey,
         linkUrl: linkUrl?.trim().isEmpty == true ? null : linkUrl?.trim(),
         furnitureTypeId: furnitureTypeId,
+        floorNumber: floorNumber,
         memo: memo,
         visibility: visibility,
         tags: state.selectedTags.toList(),
