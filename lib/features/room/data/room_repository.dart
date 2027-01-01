@@ -53,9 +53,10 @@ class RoomRepository {
 
   Future<List<RoomFurniture>> furnitureForRoom(
     int id, {
+    int floorNumber = 1,
     MemberApiSession? session,
   }) async {
-    final floorId = await _firstFloorId(id, session: session);
+    final floorId = await _floorId(id, floorNumber, session: session);
     return _floorFurniture(id, floorId, session: session);
   }
 
@@ -69,11 +70,24 @@ class RoomRepository {
     return furniture.map(RoomFurniture.fromJson).toList();
   }
 
-  Future<int> _firstFloorId(int id, {MemberApiSession? session}) async {
+  Future<int> _firstFloorId(int id, {MemberApiSession? session}) =>
+      _floorId(id, 1, session: session);
+
+  /// 층 번호(1, 2)를 서버가 내려준 실제 floorId로 바꾼다.
+  Future<int> _floorId(
+    int id,
+    int floorNumber, {
+    MemberApiSession? session,
+  }) async {
     final floors = await list('/api/v1/rooms/$id/floors', session: session);
-    final floor = floors.where((e) => e['floorNumber'] == 1).firstOrNull;
+    final floor = floors
+        .where((e) => e['floorNumber'] == floorNumber)
+        .firstOrNull;
     if (floor == null) {
-      throw const MemberApiException('FLOOR_MISSING', '방의 1층 정보를 찾지 못했어요.');
+      throw MemberApiException(
+        'FLOOR_MISSING',
+        '방의 $floorNumber층 정보를 찾지 못했어요.',
+      );
     }
     return (floor['id'] as num).toInt();
   }

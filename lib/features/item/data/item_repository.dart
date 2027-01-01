@@ -105,6 +105,7 @@ class ItemRepository {
     required String imageKey,
     String? linkUrl,
     required int furnitureTypeId,
+    int floorNumber = 1,
     required String memo,
     required String visibility,
     required List<String> tags,
@@ -190,6 +191,7 @@ class ItemRepository {
           'linkUrl': normalizedLinkUrl,
 
         'furnitureTypeId': furnitureTypeId,
+        'floorNumber': floorNumber,
         'memo': memo,
         'visibility': visibility,
         'tags': normalizedTags,

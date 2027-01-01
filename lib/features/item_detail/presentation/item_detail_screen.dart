@@ -134,29 +134,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   }
 
   Future<void> _deleteItem() async {
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.background,
-        title: const Text('아이템을 삭제할까요?'),
-        content: const Text('삭제한 아이템은 다시 복구할 수 없어요.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text(
-              '취소',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              '삭제하기',
-              style: TextStyle(color: AppColors.primary),
-            ),
-          ),
-        ],
-      ),
+    final shouldDelete = await AppConfirmDialog.show(
+      context,
+      title: '아이템을 삭제할까요?',
+      message: '삭제한 아이템은 다시 복구할 수 없어요.',
+      cancelText: '취소',
+      confirmText: '삭제하기',
     );
 
     if (shouldDelete != true || !mounted) return;
@@ -190,29 +173,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       return;
     }
 
-    final shouldExit = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.background,
-        title: const Text('저장하지 않은 메모가 있어요.'),
-        content: const Text('변경한 메모를 저장하지 않고 나가시겠어요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text(
-              '취소',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              '나가기',
-              style: TextStyle(color: AppColors.primary),
-            ),
-          ),
-        ],
-      ),
+    final shouldExit = await AppConfirmDialog.show(
+      context,
+      title: '저장하지 않은 메모가 있어요.',
+      message: '변경한 메모를 저장하지 않고 나가시겠어요?',
+      cancelText: '취소',
+      confirmText: '나가기',
     );
 
     if (shouldExit != true || !mounted) return;

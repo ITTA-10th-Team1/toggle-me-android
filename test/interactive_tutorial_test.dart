@@ -89,6 +89,7 @@ class _Repo extends ItemRepository {
     required String imageKey,
     String? linkUrl,
     required int furnitureTypeId,
+    int floorNumber = 1,
     required String memo,
     required String visibility,
     required List<String> tags,
@@ -105,7 +106,7 @@ class _Feed extends FeedNotifier {
   @override
   FeedState build() => const FeedState();
   @override
-  Future<void> fetchInitial({int? furnitureTypeId}) async {
+  Future<void> fetchInitial({int? furnitureTypeId, int? floorNumber}) async {
     state = FeedState(
       hasMore: false,
       items: [
@@ -490,7 +491,7 @@ void main() {
         ProviderScope(
           overrides: [
             recordingFurnitureProvider.overrideWith(
-              (ref) async => {'fridge': 82, 'desk': 103, 'mirror': 71},
+              (ref, floorNumber) async => {'fridge': 82, 'desk': 103, 'mirror': 71},
             ),
             itemRepositoryProvider.overrideWithValue(repo),
             consentServiceProvider.overrideWithValue(

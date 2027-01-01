@@ -1182,6 +1182,7 @@ void main() {
     expect(adapter.requests.last.path, '/api/v1/items/feed');
     expect(adapter.requests.last.uri.queryParameters, {
       'sort': 'OLDEST',
+      'floorNumber': '1',
       'furnitureTypeId': '42',
       'cursor': '11',
     });

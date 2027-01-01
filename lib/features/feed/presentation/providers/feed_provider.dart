@@ -88,6 +88,9 @@ class FeedNotifier extends Notifier<FeedState> {
   // 현재 선택된 가구 ID
   int? _furnitureTypeId;
 
+  // 현재 선택된 층 번호
+  int _floorNumber = 1;
+
   // 서버 원본 목록의 마지막 ID
   int? _nextCursor;
 
@@ -101,7 +104,8 @@ class FeedNotifier extends Notifier<FeedState> {
   /// 인증 토큰 적용
 
   /// 최초 조회 및 새로고침
-  Future<void> fetchInitial({int? furnitureTypeId}) async {
+  Future<void> fetchInitial({int? furnitureTypeId, int? floorNumber}) async {
+    if (floorNumber != null) _floorNumber = floorNumber;
     if (furnitureTypeId != null) {
       _furnitureTypeId = furnitureTypeId;
     }
@@ -133,6 +137,7 @@ class FeedNotifier extends Notifier<FeedState> {
     try {
       final items = await _repository.getAllItems(
         furnitureTypeId: selectedFurnitureTypeId,
+        floorNumber: _floorNumber,
         sort: currentSort.apiValue,
       );
 
@@ -183,6 +188,7 @@ class FeedNotifier extends Notifier<FeedState> {
     try {
       final items = await _repository.getAllItems(
         furnitureTypeId: selectedFurnitureTypeId,
+        floorNumber: _floorNumber,
         sort: currentSort.apiValue,
         cursor: cursor,
       );

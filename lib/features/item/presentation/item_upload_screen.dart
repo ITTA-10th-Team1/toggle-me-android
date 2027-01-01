@@ -19,7 +19,13 @@ import 'providers/item_upload_provider.dart';
 import '../model/item_extra_link.dart';
 
 class ItemUploadScreen extends ConsumerStatefulWidget {
-  const ItemUploadScreen({super.key, this.tutorial, this.picker});
+  const ItemUploadScreen({
+    super.key,
+    this.floorNumber = 1,
+    this.tutorial,
+    this.picker,
+  });
+  final int floorNumber;
   final ItemImagePicker? picker;
   final TutorialRun? tutorial;
 
@@ -193,7 +199,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
     final index = _selectedCategory;
     if (index == null) return null;
     return ref
-        .read(recordingFurnitureProvider)
+        .read(recordingFurnitureProvider(widget.floorNumber))
         .asData
         ?.value[_categories[index].code];
   }
@@ -256,7 +262,9 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       if (!mounted || image == null) return;
 
       // 일반 기록과 튜토리얼 모두 가구 목록 조회
-      final available = await ref.read(recordingFurnitureProvider.future);
+      final available = await ref.read(
+        recordingFurnitureProvider(widget.floorNumber).future,
+      );
       if (!mounted) return;
 
       if (!_categories.any((c) => available.containsKey(c.code))) {
@@ -350,7 +358,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
       }
     } catch (error) {
       if (mounted) {
-        ref.invalidate(recordingFurnitureProvider);
+        ref.invalidate(recordingFurnitureProvider(widget.floorNumber));
         _showMessage(requestErrorMessage(error));
       }
     }
@@ -440,6 +448,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
           .read(itemUploadProvider.notifier)
           .submit(
             furnitureTypeId: furnitureTypeId,
+            floorNumber: widget.floorNumber,
             memo: _memoController.text.trim(),
             visibility: 'PUBLIC',
             linkUrl:
@@ -1023,7 +1032,7 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
   }
 
   Widget _buildCategorySection(ItemUploadState state) {
-    final catalog = ref.watch(recordingFurnitureProvider);
+    final catalog = ref.watch(recordingFurnitureProvider(widget.floorNumber));
 
     return Column(
       key: _row,
@@ -1147,7 +1156,8 @@ class _ItemUploadScreenState extends ConsumerState<ItemUploadScreen> {
         ),
         if (catalog.hasError)
           TextButton(
-            onPressed: () => ref.invalidate(recordingFurnitureProvider),
+            onPressed: () =>
+                ref.invalidate(recordingFurnitureProvider(widget.floorNumber)),
             child: const Text('가구 정보를 불러오지 못했어요. 다시 시도'),
           ),
       ],
